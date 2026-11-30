@@ -1984,6 +1984,7 @@
     <div class="printopts">
       <div class="pogroup">
         <h3>What Prints</h3>
+        <div class="porow"><span class="pol">The essay <span class="q" tabindex="0" data-tip="The student's writing itself. Leave it out to print only your comments (each with the words it's on), the end comment and the grade.">?</span></span><select class="posel" data-sel="essay"><option value="on">Print</option><option value="off">Leave out</option></select></div>
         <div class="porow"><span class="pol">Comments <span class="q" tabindex="0" data-tip="In the margin: each comment beside its words, as on the grading page. After the paper: numbered, in a list under the paper. None: no comments at all.">?</span></span><select class="posel" data-sel="notes"><option value="margin">In the margin</option><option value="after">After the paper</option><option value="none">None</option></select></div>
         <div class="porow"><span class="pol">Marks in the text <span class="q" tabindex="0" data-tip="Your cross-outs, written-in words, bold and circled words. Leave them out (and the comments) for a clean copy of the student's writing.">?</span></span><select class="posel" data-sel="marks"><option value="on">Print</option><option value="off">Leave out</option></select></div>
         <div class="porow"><span class="pol">End comment</span><select class="posel" data-sel="endComment"><option value="on">Print</option><option value="off">Leave out</option></select></div>
@@ -11324,7 +11325,9 @@
     topics.forEach(function (t) { cuts[t[0]] = 1; cuts[t[1]] = 1; });
     var sc = fmtCuts(text, cuts);
     var pts = Object.keys(cuts).map(Number).sort(function (a, b) { return a - b; });
-    var side = printOpts.notes !== 'after' && allNotes.length;
+    // With the essay left out, only the comments print, listed with their words.
+    var noEssay = printOpts.essay === false;
+    var side = !noEssay && printOpts.notes !== 'after' && allNotes.length;
     var paper = el('div', 'paper' + (side ? ' mside' : ''));
     var put = ringPutter(paper, marks);
     pts.forEach(function (pt, i) {
@@ -11349,7 +11352,8 @@
       var cls = (topics.some(function (t) { return t[0] <= pt && t[1] >= next; }) ? 'topic ' : '') + (on.some(function (m) { return m.type === 'strike'; }) ? 'strike ' : '') + (on.some(function (m) { return m.type === 'margin'; }) ? 'hl ' : '') + (on.some(function (m) { return m.type === 'bold'; }) ? 'tb ' : '') + FMT_CLS[sc.f[pt]];
       put(el('span', cls.trim(), text.slice(pt, next)), pt, true);
     });
-    if (printOpts.lined) {
+    if (noEssay) { /* the essay's text isn't printed */ }
+    else if (printOpts.lined) {
       var pb = el('div', 'ppbody lined' + (printOpts.lined === 'wide' ? ' wide' : ''));
       pb.appendChild(paper);
       pb.appendChild(el('div', 'lmargin'));
@@ -11703,7 +11707,7 @@
   // 'off'; two-sided, live comments, marks and the end comment are on unless
   // turned off. Lined margin true was narrow; lines for comments are at the end
   // (false), on every page (true) or none.
-  var PRINT_ON_BY_DEFAULT = { duplex: 1, chat: 1, marks: 1, endComment: 1 };
+  var PRINT_ON_BY_DEFAULT = { duplex: 1, chat: 1, marks: 1, endComment: 1, essay: 1 };
   var PRINT_SEL = {
     notes: function (v) { return v === 'after' || v === 'none' ? v : 'margin'; },
     grade: function (v) { return v === 'words' || v === 'none' ? v : 'top'; },
