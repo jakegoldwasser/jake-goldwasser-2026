@@ -685,6 +685,7 @@
   .poem-text[data-part-align="right"] > .is-part { text-align: right; }
   .poem-text > .in-part { padding-left: var(--part-indent, 0); }
   .poem-text > .is-part { cursor: pointer; }
+  .poem-text > .is-null-mark { color: var(--ink-faint); font-weight: 400; }
   .poem-text > .is-part:hover { background: var(--accent-soft); border-radius: 4px; }
   .poem-text > .is-later-part::before {
     content: 'New page'; position: absolute; top: -0.75em; right: 0; padding: 0 6px;
@@ -7047,8 +7048,9 @@
       if (style) {
         var v = seriesMarkerValue(line, style);
         if (v === null) continue;
-        if (open || v === 0 || v >= want) { out.push(i); want = (v || want) + 1; }
-      } else if (markerValue(stripFormatMarkers(line)) === want) { out.push(i); want++; }
+        if (open || v <= 0 || v >= want) { out.push(i); if (v > 0) want = v + 1; }
+      } else if (isNullMark(line)) out.push(i);
+      else if (markerValue(stripFormatMarkers(line)) === want) { out.push(i); want++; }
     }
     return out;
   }
@@ -7109,7 +7111,12 @@
     hebrew: { label: 'א\u200E, ב\u200E, ג\u200E', name: 'Hebrew letters' },
     greek: { label: 'α, β, γ', name: 'Greek letters' }
   };
+  // A part with no mark (Jake, 2026-12-02): its break stays, nothing is
+  // printed for it. In the poem its line holds NULL_MARK, shown faintly.
+  var NULL_MARK = '∅';
+  function isNullMark(line) { return stripFormatMarkers(String(line || '')).trim() === NULL_MARK; }
   var SERIES_SYMBOLS = {
+    none: { mark: NULL_MARK, name: 'No mark (the break only)' },
     star: { mark: '*', name: 'Asterisk' },
     stars: { mark: '* * *', name: 'Three asterisks' },
     asterism: { mark: '⁂', name: 'Asterism' },
@@ -7180,9 +7187,11 @@
   // The number a line stands for in a style, 0 for a symbol, or null when
   // it isn't that style's marker. Bold, italics and a trailing period or
   // colon don't matter.
+  // A part whose mark was taken out is -1 in any style.
   function seriesMarkerValue(line, style) {
     var t = stripFormatMarkers(String(line || '')).replace(/\s+/g, ' ').trim();
     if (!t) return null;
+    if (t === NULL_MARK) return -1;
     var sym = SERIES_SYMBOLS[style.kind];
     if (sym) return t.replace(/\s+/g, '') === sym.mark.replace(/\s+/g, '') ? 0 : null;
     t = t.replace(/[.:]$/, '').trim();
@@ -7235,10 +7244,11 @@
   // Rewrites every part's marker in a style, counting 1, 2, 3… in order.
   // Bold, italics and indentation around a number stay as they were.
   // Returns the new lines (the poem isn't changed).
-  function renumberedLines(lines, starts, style) {
-    var out = lines.slice();
-    starts.forEach(function (li, k) {
-      var line = out[li], mark = seriesMarker(k + 1, style);
+  function renumberedLines(lines, starts, style, all) {
+    var out = lines.slice(), n = 0;
+    starts.forEach(function (li) {
+      if (!all && isNullMark(out[li])) return;
+      var line = out[li], mark = seriesMarker(++n, style);
       var lead = (/^\s*/.exec(line) || [''])[0];
       var body = line.slice(lead.length).replace(/\s+$/, '');
       var wrap = /^([*+]*)([\s\S]*?)([*+]*)$/.exec(body), open = '', close = '';
@@ -7253,9 +7263,10 @@
   function seriesOutOfOrder(poem) {
     var style = poem.seriesStyle;
     if (!style || SERIES_SYMBOLS[style.kind]) return false;
-    var lines = poem.lines || [];
-    return partLineIndexes(lines, style).some(function (li, k) {
-      return stripFormatMarkers(lines[li]).trim() !== seriesMarker(k + 1, style);
+    var lines = poem.lines || [], n = 0;
+    return partLineIndexes(lines, style).some(function (li) {
+      if (isNullMark(lines[li])) return false;
+      return stripFormatMarkers(lines[li]).trim() !== seriesMarker(++n, style);
     });
   }
 
@@ -7998,13 +8009,14 @@
       // layout can align them, and set the numbers in bold.
       if (partNo !== -1) {
         var pAlign = partLay.align || (verse ? '' : 'center');
+        var noMark = isNullMark(line);
         var mk = line.replace(/^\t+/, '');
         var mTabs = pAlign ? 0 : Math.min((line.match(/^\t+/) || [''])[0].length * TAB_STOP_PT, contentWidthPt * 0.6);
         if (partLay.bold && stripFormatMarkers(mk) === mk) mk = '**' + mk + '**';
         var mark = { blank: false, text: mk, indent: mTabs, part: true };
         if (pAlign === 'center') mark.center = true;
         if (pAlign === 'right') mark.right = true;
-        renderLines.push(mark);
+        if (!noMark) renderLines.push(mark);
         var pTitle = partTitle(poem, partNo);
         if (pTitle) {
           var tt = /[*_+\\]/.test(pTitle) ? pTitle : '*' + pTitle + '*';
@@ -8015,7 +8027,7 @@
             renderLines.push(tl);
           });
         }
-        if ((!verse || pTitle) && (noteSet.lines[li + 1] || '').trim()) renderLines.push({ blank: true, part: true });
+        if ((!verse || pTitle) && !(noMark && !pTitle) && (noteSet.lines[li + 1] || '').trim()) renderLines.push({ blank: true, part: true });
         fullOut = true;
         return;
       }
@@ -11188,6 +11200,7 @@
       var pn = partStarts.indexOf(ri);
       r.classList.toggle('in-part', sOn && pn === -1 && ri > partStarts[0] && lay.indent > 0);
       r.classList.toggle('is-part', pn !== -1);
+      r.classList.toggle('is-null-mark', pn !== -1 && isNullMark(r.textContent));
       var pt = pn === -1 ? '' : partTitle(poem, pn);
       if (pt) r.dataset.partTitle = pt; else delete r.dataset.partTitle;
       r.classList.toggle('is-later-part', pn > 0);
@@ -12231,6 +12244,25 @@
       layoutBtn.setAttribute('aria-expanded', String(!layoutPanel.hidden));
       if (!layoutPanel.hidden) paintLayout();
     });
+    function openLayout() {
+      layoutPanel.hidden = false;
+      layoutBtn.setAttribute('aria-expanded', 'true');
+      paintLayout();
+      layoutPanel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+    function setLayout(key, val) {
+      var before = poem.seriesLayout, next = Object.assign({}, seriesLayoutOf(poem));
+      next[key] = val;
+      poem.seriesLayout = next;
+      changed();
+      if (!layoutPanel.hidden) paintLayout();
+      var msg = key === 'newPage' ? (val ? 'Each part starts a new page.' : 'Parts now run on, on the same page.') : 'Layout changed.';
+      showToast(msg, 'Undo', function () {
+        if (before === undefined) delete poem.seriesLayout; else poem.seriesLayout = before;
+        changed();
+        if (!layoutPanel.hidden) paintLayout();
+      });
+    }
     var LAYOUT_ROWS = [
       { key: 'newPage', label: 'Each part starts', options: [[true, 'On a new page'], [false, 'On the same page']] },
       { key: 'space', label: 'Space between parts', options: [[0, 'None'], [1, 'One line'], [2, 'Two lines']], onlyRunOn: true },
@@ -12382,7 +12414,7 @@
       var old = seriesStyleFor(poem), starts = partLineIndexes(lines, poem.seriesStyle || null);
       var style = { kind: pick.value, period: period.checked, prefix: SERIES_SYMBOLS[pick.value] ? '' : (old.prefix || '') };
       poem.seriesStyle = style;
-      setLines(renumberedLines(lines, starts, style), -1);
+      setLines(renumberedLines(lines, starts, style, true), -1);
       if (!partsList.hidden) paintParts();
     }
     pick.addEventListener('change', restyle);
@@ -12437,7 +12469,8 @@
       }
       setLines(fixed, caret);
       if (!partsList.hidden) paintParts();
-      showToast('Added part ' + stripFormatMarkers(fixed[caret - 1]).trim() + '. It starts a new page.');
+      var addedMark = stripFormatMarkers(fixed[caret - 1]).trim();
+      showToast((addedMark === NULL_MARK ? 'Added a part.' : 'Added part ' + addedMark + '.') + (seriesLayoutOf(poem).newPage ? ' It starts a new page.' : ''));
     }
     add.addEventListener('click', function () { addPart(false); });
     addBelow.addEventListener('click', function () { addPart(true); });
@@ -12457,9 +12490,8 @@
       if (starts.indexOf(i) !== -1) items = items.concat(partMenuItems(starts.indexOf(i), lines, starts));
       openPartMenu(e.clientX, e.clientY, items);
     });
-    // Joining parts (Jake, 2026-11-09): Backspace at the start of a part
-    // (its number or the line under it; a blank line above it just goes), or
-    // Delete at the end of the part before, takes out the boundary: the
+    // Joining parts: Delete section break in a part's menu (Jake,
+    // 2026-12-02; never Backspace or Delete) takes out the boundary: the
     // part's stanzas join the part above, the number and its title go, and
     // the parts after it are renumbered.
     function caretAtLineEdge(el, atEnd) {
@@ -12492,7 +12524,7 @@
       var untagged = untagPartLines(lines);
       setLines(renumberedLines(untagged.lines, untagged.starts, style), caret);
       if (!partsList.hidden) paintParts();
-      showToast('Joined part ' + mark + ' to part ' + prev + '.', 'Undo', function () {
+      showToast(mark === NULL_MARK || prev === NULL_MARK ? 'Deleted the section break; the two parts are one.' : 'Joined part ' + mark + ' to part ' + prev + '.', 'Undo', function () {
         if (titlesBefore === undefined) delete poem.partTitles; else poem.partTitles = titlesBefore;
         setLines(before, at);
         if (!partsList.hidden) paintParts();
@@ -12530,13 +12562,28 @@
         }
       };
     }
+    function setPartMark(k, show) {
+      var lines = serializeEditor(editor);
+      poem.lines = lines;
+      var style = seriesStyleFor(poem), starts = partLineIndexes(lines, poem.seriesStyle || null);
+      if (k < 0 || k >= starts.length) return;
+      var before = lines.slice(), next = lines.slice();
+      next[starts[k]] = show ? seriesMarker(1, style) : NULL_MARK;
+      poem.seriesStyle = style;
+      setLines(renumberedLines(next, starts, style), starts[k]);
+      if (!partsList.hidden) paintParts();
+      showToast(show ? 'This part has a mark again.' : 'This part’s mark is gone; its break stays.', 'Undo', function () {
+        setLines(before, starts[k]);
+        if (!partsList.hidden) paintParts();
+      });
+    }
     function duplicatePart(k) {
       var r = reshapeParts(k, function (parts, titles) {
         parts.splice(k + 1, 0, parts[k].slice());
         titles.splice(k + 1, 0, titles[k]);
         return k + 1;
       });
-      if (r) showToast('Duplicated part ' + r.label + ' as part ' + partLabel(r.lines, r.starts[k + 1]) + '.', 'Undo', r.undo);
+      if (r) showToast(r.label === NULL_MARK ? 'Duplicated the part.' : 'Duplicated part ' + r.label + ' as part ' + partLabel(r.lines, r.starts[k + 1]) + '.', 'Undo', r.undo);
     }
     function deletePart(k) {
       var r = reshapeParts(k, function (parts, titles) {
@@ -12544,14 +12591,26 @@
         titles.splice(k, 1);
         return Math.min(k, parts.length - 1);
       });
-      if (r) showToast('Deleted part ' + r.label + '.', 'Undo', r.undo);
+      if (r) showToast(r.label === NULL_MARK ? 'Deleted the part.' : 'Deleted part ' + r.label + '.', 'Undo', r.undo);
     }
     function partMenuItems(k, lines, starts) {
-      var label = partLabel(lines, starts[k]);
-      return [
-        { label: 'Duplicate part ' + label, fn: function () { duplicatePart(k); } },
-        { label: 'Delete part ' + label, danger: true, fn: function () { deletePart(k); } }
-      ];
+      var hidden = isNullMark(lines[starts[k]]);
+      var label = hidden ? '' : partLabel(lines, starts[k]), lay = seriesLayoutOf(poem);
+      var named = label ? 'part ' + label : 'this part';
+      var items = [{ label: 'Duplicate ' + named, fn: function () { duplicatePart(k); } }];
+      // Its mark can go while its break stays (Jake, 2026-12-02).
+      var noneStyle = (poem.seriesStyle || {}).kind === 'none';
+      if (!hidden) items.push({ label: 'Remove this part’s mark', title: 'Keep the break, with nothing printed for it', fn: function () { setPartMark(k, false); } });
+      else if (!noneStyle) items.push({ label: 'Give this part a mark', fn: function () { setPartMark(k, true); } });
+      if (k > 0) items.push({ label: 'Delete section break', title: 'Join ' + named + ' to the part before it; its words stay', fn: function () {
+        var l2 = serializeEditor(editor);
+        joinPart(k, l2, partLineIndexes(l2, poem.seriesStyle || null));
+      } });
+      items.push({ label: 'Delete ' + named + ' and its words', danger: true, fn: function () { deletePart(k); } });
+      // The small layout choices, right here (Jake, 2026-12-02).
+      items.push({ label: (lay.newPage ? '✓ ' : '') + 'Each part on a new page', sep: true, fn: function () { setLayout('newPage', !lay.newPage); } });
+      items.push({ label: 'Layout…', fn: function () { openLayout(); } });
+      return items;
     }
     bar.openPartActions = function (k, x, y) {
       var lines = serializeEditor(editor), starts = partLineIndexes(lines, poem.seriesStyle || null);
@@ -12573,30 +12632,38 @@
       var rect = row.getBoundingClientRect();
       openPartMenu(e.clientX, rect.bottom + 4, partMenuItems(k, lines, starts));
     });
-    editor.addEventListener('keydown', function (e) {
-      if ((e.key !== 'Backspace' && e.key !== 'Delete') || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-      if (!isSeriesOn(poem)) return;
-      var i = caretLineIndex(editor);
-      if (i < 0) return;
-      var lines = serializeEditor(editor);
-      var starts = partLineIndexes(lines, poem.seriesStyle || null);
-      if (starts.length < 1) return;
-      var el = editor.children[i], k = -1;
-      var blank = !(lines[i] || '').trim();
-      if (e.key === 'Backspace') {
-        if (!caretAtLineEdge(el, false)) return;
-        if (starts.indexOf(i) !== -1) k = starts.indexOf(i);
-        else if (starts.indexOf(i - 1) !== -1) k = starts.indexOf(i - 1);
-      } else {
-        if (!caretAtLineEdge(el, true)) return;
-        if (starts.indexOf(i + 1) !== -1 && !blank) k = starts.indexOf(i + 1);
-        else if (starts.indexOf(i) !== -1 && starts.indexOf(i) > 0) k = starts.indexOf(i);
+    // A part break only goes when asked for (Jake, 2026-12-02): Delete
+    // section break in its number's menu. Backspace, Delete, typing, cutting
+    // or pasting that would take out a part's number line (or run a line
+    // into it) is refused, with a note saying where to do it instead.
+    var guardNoteAt = 0;
+    function rowOfNode(n) { while (n && n.parentNode !== editor) n = n.parentNode; return n; }
+    function isMarkRow(r) { return !!(r && r.nodeType === 1 && r.classList.contains('is-part')); }
+    editor.addEventListener('beforeinput', function (e) {
+      if (!isSeriesOn(poem) || e.isComposing) return;
+      var sel = window.getSelection();
+      if (!sel.rangeCount) return;
+      var rg = sel.getRangeAt(0), t = e.inputType || '';
+      var a = rowOfNode(rg.startContainer), b = rowOfNode(rg.endContainer);
+      if (!a || !b) return;
+      var block = false;
+      if (!rg.collapsed && a !== b) {
+        for (var r = a; r; r = r.nextSibling) { if (isMarkRow(r)) { block = true; break; } if (r === b) break; }
+      } else if (isMarkRow(a)) {
+        // On the number's own line: only a new line before or after it.
+        block = !(t === 'insertParagraph' || t === 'insertLineBreak') || !(caretAtLineEdge(a, false) || caretAtLineEdge(a, true));
+        if (!rg.collapsed) block = true;
+      } else if (rg.collapsed && /^delete.*Backward$/.test(t)) {
+        block = caretAtLineEdge(a, false) && isMarkRow(a.previousSibling);
+      } else if (rg.collapsed && /^delete.*Forward$/.test(t)) {
+        block = caretAtLineEdge(a, true) && isMarkRow(a.nextSibling);
       }
-      if (k < 0) return;
+      if (!block) return;
       e.preventDefault();
-      // The first part has nothing above it to join; leave its number.
-      if (k === 0) { showToast('This is the first part, so there’s no part above it to join.'); return; }
-      joinPart(k, lines, starts);
+      if (Date.now() - guardNoteAt > 4000) {
+        guardNoteAt = Date.now();
+        showToast('Part breaks stay put. To remove one, click the part’s number and choose Delete section break.');
+      }
     });
     // Remember the last line the cursor was in, for + Add part.
     editor.addEventListener('keyup', function () { var i = caretLineIndex(editor); if (i >= 0) editor.dataset.lastLine = i; });
@@ -12655,6 +12722,8 @@
       b.setAttribute('role', 'menuitem');
       b.textContent = it.label;
       if (it.danger) b.className = 'is-danger';
+      if (it.title) b.title = it.title;
+      if (it.sep) b.style.borderTop = '1px solid var(--line)';
       b.addEventListener('click', function () { closePartMenu(); it.fn(); });
       partMenu.appendChild(b);
     });
@@ -18401,8 +18470,11 @@
           }
           var mk = line.replace(/^\t+/, '');
           if (dLay.bold && stripFormatMarkers(mk) === mk) mk = '**' + mk + '**';
-          body += '<w:p><w:pPr>' + brk + dJc + '</w:pPr>' + docxRunsXml(mk) + '</w:p>';
-          var pt = partTitle(poem, pk);
+          var pt = partTitle(poem, pk), ptRuns = pt ? docxRunsXml(/[*_+\\]/.test(pt) ? pt : '*' + pt + '*') : '';
+          if (!isNullMark(line)) body += '<w:p><w:pPr>' + brk + dJc + '</w:pPr>' + docxRunsXml(mk) + '</w:p>';
+          else if (pt) { body += '<w:p><w:pPr>' + brk + dJc + '</w:pPr>' + ptRuns + '</w:p>'; pt = ''; }
+          // No mark and no title: the page break rides on an empty line.
+          else if (brk) body += '<w:p><w:pPr>' + brk + '</w:pPr></w:p>';
           if (pt) body += '<w:p>' + (dJc ? '<w:pPr>' + dJc + '</w:pPr>' : '') + docxRunsXml(/[*_+\\]/.test(pt) ? pt : '*' + pt + '*') + '</w:p>';
           if ((!verseDoc || pt) && (noteSet.lines[li + 1] || '').trim()) body += '<w:p/>';
           return;
@@ -18512,6 +18584,12 @@
       var starts = isSeriesOn(poem, st) ? seriesParts(poem) : [];
       (poem.lines || []).forEach(function (line, li) {
         var pt = starts.indexOf(li) === -1 ? '' : partTitle(poem, starts.indexOf(li));
+        if (starts.indexOf(li) !== -1 && isNullMark(line)) {
+          out.push('', '* * *', '');
+          if (pt) out.push('*' + pt + '*', '');
+          prev = '';
+          return;
+        }
         if (pt) {
           out.push(md(line.replace(/^\t+/, '')) + '  ', '*' + pt + '*', '');
           prev = '';
