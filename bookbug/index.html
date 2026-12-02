@@ -674,6 +674,21 @@
     pointer-events: none; user-select: none;
   }
   .poem-text > .is-later-part { position: relative; margin-top: 1.6em; padding-top: 0.9em; border-top: 1px dashed var(--line); }
+  /* The series' layout (Layout in the series bar): parts on the same page
+     show the space they print with and no page line; the numbers'
+     alignment and weight; each part's words set in. */
+  .poem-text.series-runon > .is-later-part { margin-top: var(--part-space, 0); padding-top: 0; border-top: 0; }
+  /* Parts with no space between: the blank line the part needs above its
+     number takes no room. */
+  .poem-text.series-runon.series-tight > .before-part { height: 0; overflow: hidden; }
+  .poem-text.series-runon > .is-later-part::before { content: none; }
+  .poem-text:not(.series-bold) > .is-part { font-weight: 400; }
+  .poem-text[data-part-align="left"] > .is-part { text-align: left; }
+  .poem-text[data-part-align="center"] > .is-part { text-align: center; }
+  .poem-text[data-part-align="right"] > .is-part { text-align: right; }
+  .poem-text > .in-part { padding-left: var(--part-indent, 0); }
+  .poem-text > .is-part { cursor: pointer; }
+  .poem-text > .is-part:hover { background: var(--accent-soft); border-radius: 4px; }
   .poem-text > .is-later-part::before {
     content: 'New page'; position: absolute; top: -0.75em; right: 0; padding: 0 6px;
     font: 500 10.5px/1.4 system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase;
@@ -696,14 +711,25 @@
   .series-period[hidden] { display: none; }
   .series-add { font: inherit; font-weight: 600; color: var(--ink); background: none; border: 1px solid var(--line-strong); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
   .series-add:hover { background: var(--accent-soft); }
-  .series-add-below { display: block; align-self: flex-start; width: auto; margin: 8px 0 4px; }
+  /* The end-of-poem button is the quiet one (Jake, 2026-12-02): the main
+     + Add part, at the cursor, is in the bar above. */
+  .series-add-below { display: block; align-self: flex-start; width: auto; margin: 6px 0 4px; font-size: 11.5px; font-weight: 500; color: var(--ink-faint); border-color: var(--line); padding: 1px 8px; }
+  .series-add-below:hover { color: var(--ink); }
+  .series-parts.series-layout { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; gap: 6px 12px; text-align: left; }
+  .series-parts.series-layout[hidden] { display: none; }
+  .series-layout select { width: auto; }
+  .series-layout-row { display: contents; }
+  .series-layout-name { align-self: center; color: var(--ink-soft); }
+  .series-layout-reset { grid-column: 1 / -1; justify-self: start; margin-top: 2px; font-weight: 500; }
+  .series-layout-reset:disabled { opacity: 0.4; cursor: default; background: none; }
   .series-parts-btn[aria-expanded="true"] { background: var(--accent-soft); }
   /* Titles & order: a row per part, under the series bar. */
   .series-parts { flex: 1 1 100%; display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
   .series-parts[hidden] { display: none; }
   .series-parts-empty { color: var(--ink-faint); padding: 2px 4px; }
   .series-part-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .series-part-mark { flex: 0 0 2.6em; font-weight: 600; color: var(--ink); text-align: right; unicode-bidi: plaintext; }
+  .series-part-mark { flex: 0 0 2.6em; font: inherit; font-weight: 600; color: var(--ink); text-align: right; unicode-bidi: plaintext; background: none; border: 0; border-radius: 6px; padding: 3px 4px; cursor: pointer; }
+  .series-part-mark:hover { background: var(--accent-soft); }
   .series-part-title { flex: 0 1 15em; min-width: 6em; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; padding: 3px 7px; }
   .series-part-first { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-faint); font-style: italic; }
   .series-part-move { flex: 0 0 auto; font: inherit; line-height: 1; color: var(--ink); background: none; border: 1px solid var(--line-strong); border-radius: 6px; width: 28px; height: 26px; cursor: pointer; }
@@ -7069,8 +7095,29 @@
     asterism: { mark: '⁂', name: 'Asterism' },
     dots: { mark: '• • •', name: 'Three dots' },
     sect: { mark: '§', name: 'Section sign' },
-    fleuron: { mark: '❧', name: 'Fleuron' }
+    fleuron: { mark: '❧', name: 'Fleuron' },
+    // Arrows (Jake, 2026-12-02), listed in the picker as their own group.
+    arrow: { mark: '→', name: 'Arrow', arrow: true },
+    longArrow: { mark: '⟶', name: 'Long arrow', arrow: true },
+    heavyArrow: { mark: '➔', name: 'Heavy arrow', arrow: true },
+    doubleArrow: { mark: '⇒', name: 'Double arrow', arrow: true },
+    downArrow: { mark: '↓', name: 'Down arrow', arrow: true }
   };
+  // How a series is set (Jake, 2026-12-02), poem.seriesLayout:
+  // newPage (each part starts a page; on unless turned off), space (blank
+  // lines before a part that runs on: 0, 1 or 2), align ('' as the text
+  // is: verse with the poem, prose centered; or left, center, right),
+  // indent (points each part's words are set in) and bold (the numbers).
+  function seriesLayoutOf(poem) {
+    var o = poem.seriesLayout || {};
+    return {
+      newPage: o.newPage !== false,
+      space: o.space === 0 || o.space === 2 ? o.space : 1,
+      align: o.align === 'left' || o.align === 'center' || o.align === 'right' ? o.align : '',
+      indent: Math.max(0, Math.min(72, +o.indent || 0)),
+      bold: !!o.bold
+    };
+  }
   var GREEK_LETTERS = 'αβγδεζηθικλμνξοπρστυφχψω';
   var HEB_ONES = ['', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'];
   var HEB_TENS = ['', 'י', 'כ', 'ל', 'מ', 'נ', 'ס', 'ע', 'פ', 'צ'];
@@ -7909,22 +7956,46 @@
     var wasWrapped = false;
     var partStarts = isSeriesOn(poem, state) ? seriesParts(poem) : [];
     var noteSet = extractNotes(poem.lines);
+    var partLay = seriesLayoutOf(poem);
     noteSet.lines.forEach(function (line, li) {
       var partNo = partStarts.indexOf(li);
       // A series part starts a new page (blank lines before it are dropped,
-      // so they can't spill a page of nothing).
+      // so they can't spill a page of nothing), or, set to run on, follows
+      // after the blank lines its layout asks for.
       if (partStarts.indexOf(li) !== -1) {
         while (renderLines.length && renderLines[renderLines.length - 1].blank) renderLines.pop();
-        if (renderLines.length) renderLines.push({ pagebreak: true });
+        if (renderLines.length) {
+          if (partLay.newPage) renderLines.push({ pagebreak: true });
+          else for (var sp = 0; sp < partLay.space; sp++) renderLines.push({ blank: true });
+        }
       }
       if (line === undefined || line.trim() === '') { if (!indented) renderLines.push({ blank: true }); return; }
-      // In prose (an essay in parts), a part's number stands centered on
-      // its own line, its title under it, then the part's first paragraph
-      // full out.
-      if (partNo !== -1 && !verse) {
-        renderLines.push({ blank: false, text: line.replace(/^\t+/, ''), center: true, indent: 0, part: true });
-        pushPartTitle(true);
-        if ((noteSet.lines[li + 1] || '').trim()) renderLines.push({ blank: true, part: true });
+      // Each part's words set in by the series' indent.
+      var pin = partStarts.length && li > partStarts[0] ? Math.min(partLay.indent, contentWidthPt * 0.4) : 0;
+      // A part's number on its own line, its title under it. In prose (an
+      // essay in parts) both are centered and the part's first paragraph
+      // is full out; in verse they sit as the poem's lines do. The series'
+      // layout can align them, and set the numbers in bold.
+      if (partNo !== -1) {
+        var pAlign = partLay.align || (verse ? '' : 'center');
+        var mk = line.replace(/^\t+/, '');
+        var mTabs = pAlign ? 0 : Math.min((line.match(/^\t+/) || [''])[0].length * TAB_STOP_PT, contentWidthPt * 0.6);
+        if (partLay.bold && stripFormatMarkers(mk) === mk) mk = '**' + mk + '**';
+        var mark = { blank: false, text: mk, indent: mTabs, part: true };
+        if (pAlign === 'center') mark.center = true;
+        if (pAlign === 'right') mark.right = true;
+        renderLines.push(mark);
+        var pTitle = partTitle(poem, partNo);
+        if (pTitle) {
+          var tt = /[*_+\\]/.test(pTitle) ? pTitle : '*' + pTitle + '*';
+          wrapFormatted(tt, contentWidthPt - mTabs, sizePt, state.bodyFontChoice, pAlign ? 0 : hangPt).forEach(function (w) {
+            var tl = { blank: false, text: w.text, indent: pAlign ? 0 : w.indent + mTabs, part: true };
+            if (pAlign === 'center') tl.center = true;
+            if (pAlign === 'right') tl.right = true;
+            renderLines.push(tl);
+          });
+        }
+        if ((!verse || pTitle) && (noteSet.lines[li + 1] || '').trim()) renderLines.push({ blank: true, part: true });
         fullOut = true;
         return;
       }
@@ -7952,10 +8023,9 @@
       var firstIndent = indented && !fullOut ? paraIndent : 0;
       var body = line.slice(tabs).replace(/\t/g, ' ');
       if (verse) {
-        var wrapped = wrapFormatted(body, contentWidthPt - tabPt, sizePt, state.bodyFontChoice, hangPt);
+        var wrapped = wrapFormatted(body, contentWidthPt - tabPt - pin, sizePt, state.bodyFontChoice, hangPt);
         if (wrapped.length > 1) wasWrapped = true;
-        wrapped.forEach(function (w) { renderLines.push({ blank: false, text: w.text, indent: w.indent + tabPt }); });
-        pushPartTitle();
+        wrapped.forEach(function (w) { renderLines.push({ blank: false, text: w.text, indent: w.indent + tabPt + pin }); });
       } else {
         // Openers are for novels and essays (a poetry book's prose poems
         // and a script's lines have none).
@@ -7968,35 +8038,17 @@
           openerInfo = { type: 'drop', size: drop.size, gap: drop.gap, w: drop.w };
         }
         if (opening === 'caps') openerInfo = { type: 'caps' };
-        var pieces = wrapParagraph(body, contentWidthPt - tabPt - firstIndent, contentWidthPt, sizePt, state.bodyFontChoice,
+        var pieces = wrapParagraph(body, contentWidthPt - tabPt - firstIndent - pin, contentWidthPt - pin, sizePt, state.bodyFontChoice,
           { hyphenate: hyphenate, capsFirst: opening === 'caps', dropW: drop ? drop.w : 0 });
         paraNo++;
         pieces.forEach(function (t, wi) {
-          var rl = { blank: false, text: t, indent: (wi === 0 ? tabPt + firstIndent : 0) + (drop && wi < 2 ? drop.w : 0), para: paraNo, justify: justify && wi < pieces.length - 1 };
+          var rl = { blank: false, text: t, indent: (wi === 0 ? tabPt + firstIndent : 0) + pin + (drop && wi < 2 ? drop.w : 0), para: paraNo, justify: justify && wi < pieces.length - 1 };
           if (opening === 'caps' && wi === 0) rl.caps = true;
           if (drop && wi === 0) rl.drop = { letter: drop.letter, size: drop.size, w: drop.w };
           renderLines.push(rl);
         });
-        pushPartTitle();
       }
       fullOut = false;
-      // A part's title, in italics on the line under its marker, with a
-      // blank line before the part's words.
-      function pushPartTitle(prose) {
-        var title = partNo === -1 ? '' : partTitle(poem, partNo);
-        if (!title) return;
-        var t = /[*_+\\]/.test(title) ? title : '*' + title + '*';
-        if (prose) {
-          wrapFormatted(t, contentWidthPt, sizePt, state.bodyFontChoice, 0).forEach(function (w) {
-            renderLines.push({ blank: false, text: w.text, center: true, indent: 0, part: true });
-          });
-          return;
-        }
-        wrapFormatted(t, contentWidthPt - tabPt, sizePt, state.bodyFontChoice, hangPt).forEach(function (w) {
-          renderLines.push({ blank: false, text: w.text, indent: w.indent + tabPt });
-        });
-        if ((noteSet.lines[li + 1] || '').trim()) renderLines.push({ blank: true });
-      }
     });
 
     // Notes, set a fifth smaller on rows a fifth shorter: endnotes after
@@ -9314,7 +9366,7 @@
             return;
           }
           var w = measure(stripFormatMarkers(rl.text), layout.sizePt, state.bodyFontChoice, 400);
-          var x = resolveX(rl.center ? 'center' : effBodyAlign === 'justify' ? 'left' : effBodyAlign, w, contentLeft + (rl.indent || 0), contentRight);
+          var x = resolveX(rl.center ? 'center' : rl.right ? 'right' : effBodyAlign === 'justify' ? 'left' : effBodyAlign, w, contentLeft + (rl.indent || 0), contentRight);
           drawFormattedRuns(bytes, bodyKeys, state.bodyFontChoice, layout.sizePt, x, lineY, rl.text, INK_RGB);
         });
         var head = pageIdx > 0 ? runningHeadText(state, poem, layout.startPage + pageIdx) : '';
@@ -11102,9 +11154,21 @@
       Array.prototype.forEach.call(ed.children, function (r) { texts.push(r.nodeType !== 1 ? '' : r.dataset.token ? '[image 0]' : r.textContent); });
       partStarts = partLineIndexes(texts, poem.seriesStyle || null);
     }
+    // The series' layout, as it prints: parts running on, the space
+    // before them, the numbers' alignment and weight, and the indent.
+    var lay = seriesLayoutOf(poem), sOn = partStarts.length > 0;
+    ed.classList.toggle('series-runon', sOn && !lay.newPage);
+    ed.classList.toggle('series-bold', sOn && lay.bold);
+    ed.dataset.partAlign = sOn ? lay.align : '';
+    if (!sOn || !ed.dataset.partAlign) delete ed.dataset.partAlign;
+    ed.classList.toggle('series-tight', sOn && !lay.newPage && lay.space === 0);
+    ed.style.setProperty('--part-space', (sOn && !lay.newPage && lay.space > 1 ? (lay.space - 1) * 1.5 : 0) + 'em');
+    ed.style.setProperty('--part-indent', (sOn ? Math.round(lay.indent * 96 / 72) : 0) + 'px');
     Array.prototype.forEach.call(ed.children, function (r, ri) {
       if (r.nodeType !== 1) return;
       var pn = partStarts.indexOf(ri);
+      r.classList.toggle('in-part', sOn && pn === -1 && ri > partStarts[0] && lay.indent > 0);
+      r.classList.toggle('before-part', sOn && partStarts.indexOf(ri + 1) > 0 && !(texts[ri] || '').trim());
       r.classList.toggle('is-part', pn !== -1);
       var pt = pn === -1 ? '' : partTitle(poem, pn);
       if (pt) r.dataset.partTitle = pt; else delete r.dataset.partTitle;
@@ -12084,8 +12148,8 @@
     var pick = document.createElement('select');
     pick.className = 'series-style';
     pick.setAttribute('aria-label', 'How the parts are numbered');
-    var g1 = document.createElement('optgroup'), g2 = document.createElement('optgroup');
-    g1.label = 'Numbered'; g2.label = 'Section-break symbol';
+    var g1 = document.createElement('optgroup'), g2 = document.createElement('optgroup'), g3 = document.createElement('optgroup');
+    g1.label = 'Numbered'; g2.label = 'Section-break symbol'; g3.label = 'Arrows';
     Object.keys(SERIES_COUNTERS).forEach(function (k) {
       var o = document.createElement('option');
       o.value = k; o.textContent = SERIES_COUNTERS[k].name + ' (' + SERIES_COUNTERS[k].label + ')';
@@ -12094,9 +12158,9 @@
     Object.keys(SERIES_SYMBOLS).forEach(function (k) {
       var o = document.createElement('option');
       o.value = k; o.textContent = SERIES_SYMBOLS[k].name + ' (' + SERIES_SYMBOLS[k].mark + ')';
-      g2.appendChild(o);
+      (SERIES_SYMBOLS[k].arrow ? g3 : g2).appendChild(o);
     });
-    pick.appendChild(g1); pick.appendChild(g2);
+    pick.appendChild(g1); pick.appendChild(g2); pick.appendChild(g3);
     var periodLabel = document.createElement('label');
     periodLabel.className = 'series-period';
     var period = document.createElement('input');
@@ -12112,8 +12176,8 @@
     var addBelow = document.createElement('button');
     addBelow.type = 'button';
     addBelow.className = 'series-add series-add-below';
-    addBelow.textContent = '+ Add part below';
-    addBelow.title = 'Add a part at the end of the poem';
+    addBelow.textContent = '+ Add part at the end';
+    addBelow.title = 'Add a part after the last one';
     bar.addBelow = addBelow;
     var partsBtn = document.createElement('button');
     partsBtn.type = 'button';
@@ -12124,12 +12188,83 @@
     var partsList = document.createElement('div');
     partsList.className = 'series-parts';
     partsList.hidden = true;
-    bar.appendChild(pick); bar.appendChild(periodLabel); bar.appendChild(add); bar.appendChild(partsBtn); bar.appendChild(partsList);
+    // Layout (Jake, 2026-12-02): how the series is set, poem.seriesLayout
+    // (see seriesLayoutOf): whether each part starts a new page, the space
+    // between parts that run on, the numbers' alignment and weight, and
+    // an indent for each part's words. Shown as it prints in Poem View.
+    var layoutBtn = document.createElement('button');
+    layoutBtn.type = 'button';
+    layoutBtn.className = 'series-add series-parts-btn';
+    layoutBtn.textContent = 'Layout';
+    layoutBtn.title = 'New pages, space between parts, where the numbers go, indents';
+    layoutBtn.setAttribute('aria-expanded', 'false');
+    var layoutPanel = document.createElement('div');
+    layoutPanel.className = 'series-parts series-layout';
+    layoutPanel.hidden = true;
+    bar.appendChild(pick); bar.appendChild(periodLabel); bar.appendChild(add); bar.appendChild(partsBtn); bar.appendChild(layoutBtn);
+    bar.appendChild(partsList); bar.appendChild(layoutPanel);
     partsBtn.addEventListener('click', function () {
       partsList.hidden = !partsList.hidden;
       partsBtn.setAttribute('aria-expanded', String(!partsList.hidden));
       if (!partsList.hidden) paintParts();
     });
+    layoutBtn.addEventListener('click', function () {
+      layoutPanel.hidden = !layoutPanel.hidden;
+      layoutBtn.setAttribute('aria-expanded', String(!layoutPanel.hidden));
+      if (!layoutPanel.hidden) paintLayout();
+    });
+    var LAYOUT_ROWS = [
+      { key: 'newPage', label: 'Each part starts', options: [[true, 'On a new page'], [false, 'On the same page']] },
+      { key: 'space', label: 'Space between parts', options: [[0, 'None'], [1, 'One line'], [2, 'Two lines']], onlyRunOn: true },
+      { key: 'align', label: 'Numbers', options: [['', 'As the text is'], ['left', 'Left'], ['center', 'Centered'], ['right', 'Right']] },
+      { key: 'bold', label: 'Numbers in', options: [[false, 'Regular type'], [true, 'Bold']] },
+      { key: 'indent', label: 'Indent each part', options: [[0, 'None'], [18, '¼ inch'], [36, '½ inch'], [54, '¾ inch'], [72, '1 inch']] }
+    ];
+    function paintLayout() {
+      var lay = seriesLayoutOf(poem);
+      layoutPanel.innerHTML = '';
+      LAYOUT_ROWS.forEach(function (row) {
+        if (row.onlyRunOn && lay.newPage) return;
+        var r = document.createElement('label');
+        r.className = 'series-layout-row';
+        var name = document.createElement('span');
+        name.className = 'series-layout-name';
+        name.textContent = row.label;
+        var sel = document.createElement('select');
+        sel.dataset.key = row.key;
+        row.options.forEach(function (o, i) {
+          var opt = document.createElement('option');
+          opt.value = String(i); opt.textContent = o[1];
+          if (o[0] === lay[row.key]) opt.selected = true;
+          sel.appendChild(opt);
+        });
+        sel.addEventListener('change', function () {
+          var next = Object.assign({}, lay);
+          next[row.key] = row.options[+sel.value][0];
+          poem.seriesLayout = next;
+          changed();
+          paintLayout();
+          var again = layoutPanel.querySelector('select[data-key="' + row.key + '"]');
+          if (again) again.focus();
+        });
+        r.appendChild(name); r.appendChild(sel);
+        layoutPanel.appendChild(r);
+      });
+      var reset = document.createElement('button');
+      reset.type = 'button';
+      reset.className = 'series-add series-layout-reset';
+      reset.textContent = 'Back to the usual layout';
+      reset.title = 'Each part on a new page, numbers as the text is, no indent';
+      reset.disabled = !poem.seriesLayout;
+      reset.addEventListener('click', function () {
+        var before = poem.seriesLayout;
+        delete poem.seriesLayout;
+        changed();
+        paintLayout();
+        showToast('Set back to the usual layout.', 'Undo', function () { poem.seriesLayout = before; changed(); if (!layoutPanel.hidden) paintLayout(); });
+      });
+      layoutPanel.appendChild(reset);
+    }
     // One row per part: its marker, a title field, its first line, and
     // up / down to move it (the whole part, with its title); the numbers
     // are put back in order after a move.
@@ -12148,9 +12283,15 @@
       starts.forEach(function (li, k) {
         var row = document.createElement('div');
         row.className = 'series-part-row';
-        var mark = document.createElement('span');
+        var mark = document.createElement('button');
+        mark.type = 'button';
         mark.className = 'series-part-mark';
         mark.textContent = stripFormatMarkers(lines[li]).trim();
+        mark.title = 'Duplicate or delete this part';
+        mark.addEventListener('click', function () {
+          var rc = mark.getBoundingClientRect();
+          bar.openPartActions(k, rc.left, rc.bottom + 4);
+        });
         var title = document.createElement('input');
         title.type = 'text';
         title.className = 'series-part-title';
@@ -12288,7 +12429,10 @@
       if (r && editor.contains(r.startContainer)) { sel.removeAllRanges(); sel.addRange(r); }
       var i = caretLineIndex(editor);
       if (i >= 0) editor.dataset.lastLine = i;
-      openPartMenu(e.clientX, e.clientY, function () { addPart(false); });
+      var items = [{ label: '+ Add part here', fn: function () { addPart(false); } }];
+      var lines = serializeEditor(editor), starts = partLineIndexes(lines, poem.seriesStyle || null);
+      if (starts.indexOf(i) !== -1) items = items.concat(partMenuItems(starts.indexOf(i), lines, starts));
+      openPartMenu(e.clientX, e.clientY, items);
     });
     // Joining parts (Jake, 2026-11-09): Backspace at the start of a part
     // (its number, the line under it, or the blank line above it), or
@@ -12330,6 +12474,81 @@
         if (!partsList.hidden) paintParts();
       });
     }
+    // Duplicate or delete a whole part (Jake, 2026-12-02): from its number
+    // in the poem (a click), the right-click menu, or its number under
+    // Titles & order. Both renumber the parts, keep the titles in step, and
+    // can be undone.
+    function partLabel(lines, li) { return stripFormatMarkers(lines[li] || '').trim().replace(/[.:]$/, ''); }
+    function reshapeParts(k, fn) {
+      var lines = serializeEditor(editor);
+      poem.lines = lines;
+      var style = seriesStyleFor(poem), starts = partLineIndexes(lines, poem.seriesStyle || null);
+      if (k < 0 || k >= starts.length) return null;
+      var before = lines.slice(), titlesBefore = poem.partTitles, label = partLabel(lines, starts[k]);
+      var ch = seriesChunks(lines, starts), parts = ch.parts.slice();
+      var titles = (poem.partTitles || []).slice();
+      while (titles.length < starts.length) titles.push('');
+      var focusK = fn(parts, titles);
+      if (titles.some(function (t) { return (t || '').trim(); })) poem.partTitles = titles; else delete poem.partTitles;
+      var joined = joinSeriesChunks(ch.pre, parts);
+      poem.seriesStyle = style;
+      var fixed = renumberedLines(joined.lines, joined.starts, style);
+      var caret = focusK >= 0 && focusK < joined.starts.length ? joined.starts[focusK] + 1 : Math.max(0, Math.min(fixed.length - 1, before.length ? starts[k] - 1 : 0));
+      if (caret >= fixed.length) caret = fixed.length - 1;
+      setLines(fixed.length ? fixed : [''], caret);
+      if (!partsList.hidden) paintParts();
+      return {
+        label: label, starts: joined.starts, lines: fixed,
+        undo: function () {
+          if (titlesBefore === undefined) delete poem.partTitles; else poem.partTitles = titlesBefore;
+          setLines(before, starts[k]);
+          if (!partsList.hidden) paintParts();
+        }
+      };
+    }
+    function duplicatePart(k) {
+      var r = reshapeParts(k, function (parts, titles) {
+        parts.splice(k + 1, 0, parts[k].slice());
+        titles.splice(k + 1, 0, titles[k]);
+        return k + 1;
+      });
+      if (r) showToast('Duplicated part ' + r.label + ' as part ' + partLabel(r.lines, r.starts[k + 1]) + '.', 'Undo', r.undo);
+    }
+    function deletePart(k) {
+      var r = reshapeParts(k, function (parts, titles) {
+        parts.splice(k, 1);
+        titles.splice(k, 1);
+        return Math.min(k, parts.length - 1);
+      });
+      if (r) showToast('Deleted part ' + r.label + '.', 'Undo', r.undo);
+    }
+    function partMenuItems(k, lines, starts) {
+      var label = partLabel(lines, starts[k]);
+      return [
+        { label: 'Duplicate part ' + label, fn: function () { duplicatePart(k); } },
+        { label: 'Delete part ' + label, danger: true, fn: function () { deletePart(k); } }
+      ];
+    }
+    bar.openPartActions = function (k, x, y) {
+      var lines = serializeEditor(editor), starts = partLineIndexes(lines, poem.seriesStyle || null);
+      if (k >= 0 && k < starts.length) openPartMenu(x, y, partMenuItems(k, lines, starts));
+    };
+    // A click on a part's number (with nothing selected) opens its menu;
+    // the caret still lands there, so the number can be typed over too.
+    editor.addEventListener('click', function (e) {
+      if (!isSeriesOn(poem) || e.detail > 1) return;
+      var sel = window.getSelection();
+      if (sel.rangeCount && !sel.isCollapsed) return;
+      var row = e.target;
+      while (row && row.parentNode !== editor) row = row.parentNode;
+      if (!row || !row.classList.contains('is-part')) return;
+      var k = Array.prototype.indexOf.call(editor.children, row);
+      var lines = serializeEditor(editor), starts = partLineIndexes(lines, poem.seriesStyle || null);
+      k = starts.indexOf(k);
+      if (k < 0) return;
+      var rect = row.getBoundingClientRect();
+      openPartMenu(e.clientX, rect.bottom + 4, partMenuItems(k, lines, starts));
+    });
     editor.addEventListener('keydown', function (e) {
       if ((e.key !== 'Backspace' && e.key !== 'Delete') || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       if (!isSeriesOn(poem)) return;
@@ -12376,20 +12595,29 @@
   // The right-click menu in a series (one, shared by every poem).
   var partMenu = null;
   function closePartMenu() { if (partMenu) partMenu.hidden = true; }
-  function openPartMenu(x, y, onAdd) {
+  function openPartMenu(x, y, items) {
     if (!partMenu) {
       partMenu = document.createElement('div');
       partMenu.className = 'entry-menu';
       partMenu.setAttribute('role', 'menu');
-      partMenu.innerHTML = '<button type="button" role="menuitem">+ Add part here</button>';
       // Keep the caret in the poem while the item is pressed.
       partMenu.addEventListener('mousedown', function (e) { e.preventDefault(); });
       document.body.appendChild(partMenu);
       document.addEventListener('mousedown', function (e) { if (!partMenu.contains(e.target)) closePartMenu(); });
-      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePartMenu(); });
+      // Esc closes it, and so does typing on (it never takes the caret).
+      document.addEventListener('keydown', function (e) { if (!partMenu.hidden && (e.key === 'Escape' || e.key.length === 1 || e.key === 'Backspace' || e.key === 'Enter')) closePartMenu(); }, true);
       window.addEventListener('scroll', closePartMenu, true);
     }
-    partMenu.firstChild.onclick = function () { closePartMenu(); onAdd(); };
+    partMenu.innerHTML = '';
+    items.forEach(function (it) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.textContent = it.label;
+      if (it.danger) b.className = 'is-danger';
+      b.addEventListener('click', function () { closePartMenu(); it.fn(); });
+      partMenu.appendChild(b);
+    });
     partMenu.hidden = false;
     // Open at the pointer, kept on screen.
     var w = partMenu.offsetWidth, h = partMenu.offsetHeight;
@@ -15632,6 +15860,7 @@
         var indentStyle = (dropHtml || capsStyle) ? ' style="position:relative;' + capsStyle +
           (rl.justify ? ' text-align:justify; text-align-last:justify;' : '') + (rl.indent ? ' padding-left:' + (rl.indent * scale).toFixed(2) + 'px' : '') + '"' :
           rl.center ? ' style="text-align:center"' :
+          rl.right ? ' style="text-align:right"' :
           rl.justify ? ' style="text-align:justify; text-align-last:justify;' + (rl.indent ? ' padding-left:' + (rl.indent * scale).toFixed(2) + 'px' : '') + '"' :
           rl.indent ? ' style="padding-left:' + (rl.indent * scale).toFixed(2) + 'px"' : '';
         html += '<div' + indentStyle + (layout.script ? ' class="pv-line"' : '') + '>' + dropHtml + (rl.blank ? '&nbsp;' : renderInlineRunsHtml(rl.text)) + '</div>';
@@ -18111,9 +18340,35 @@
         escapeXml(entryLabel(poem)) + '</w:t></w:r></w:p>';
       body += '<w:p/>';
       // Verse turns long lines over with a hanging indent, as in the PDF.
-      var linePr = isVerseEntry(poem, exportDocState) ? '<w:pPr><w:ind w:left="360" w:hanging="360"/></w:pPr>' : '';
+      var verseDoc = isVerseEntry(poem, exportDocState);
+      var linePr = verseDoc ? '<w:pPr><w:ind w:left="360" w:hanging="360"/></w:pPr>' : '';
       var noteSet = extractNotes(poem.lines);
-      noteSet.lines.forEach(function (line) {
+      // A series as it prints: each part on a new page (or after the space
+      // its layout asks for), its number and title aligned, its words set
+      // in by the layout's indent (twips: 20 a point).
+      var dStarts = isSeriesOn(poem, exportDocState) ? seriesParts(poem) : [], dLay = seriesLayoutOf(poem);
+      var dAlign = dLay.align || (verseDoc ? '' : 'center');
+      var dJc = dAlign === 'center' ? '<w:jc w:val="center"/>' : dAlign === 'right' ? '<w:jc w:val="right"/>' : '';
+      var partPr = verseDoc && !dLay.indent ? linePr :
+        '<w:pPr><w:ind w:left="' + ((verseDoc ? 360 : 0) + dLay.indent * 20) + '"' + (verseDoc ? ' w:hanging="360"' : '') + '/></w:pPr>';
+      noteSet.lines.forEach(function (line, li) {
+        var pk = dStarts.indexOf(li);
+        if (pk !== -1) {
+          var brk = '';
+          if (noteSet.lines.slice(0, li).some(function (l) { return (l || '').trim(); })) {
+            body = body.replace(/(<w:p\/>)+$/, '');
+            if (dLay.newPage) brk = '<w:pageBreakBefore/>';
+            else body += new Array(dLay.space + 1).join('<w:p/>');
+          }
+          var mk = line.replace(/^\t+/, '');
+          if (dLay.bold && stripFormatMarkers(mk) === mk) mk = '**' + mk + '**';
+          body += '<w:p><w:pPr>' + brk + dJc + '</w:pPr>' + docxRunsXml(mk) + '</w:p>';
+          var pt = partTitle(poem, pk);
+          if (pt) body += '<w:p>' + (dJc ? '<w:pPr>' + dJc + '</w:pPr>' : '') + docxRunsXml(/[*_+\\]/.test(pt) ? pt : '*' + pt + '*') + '</w:p>';
+          if ((!verseDoc || pt) && (noteSet.lines[li + 1] || '').trim()) body += '<w:p/>';
+          return;
+        }
+        var inPart = dStarts.length && li > dStarts[0];
         var imgKey = imageKeyForLine(line, { images: images });
         if (imgKey) {
           var rel = imageRels.filter(function (r) { return r.key === imgKey; })[0];
@@ -18121,7 +18376,7 @@
           body += docxImageXml(images[imgKey], rel.relId, imageRels.indexOf(rel) + 1);
           return;
         }
-        body += line === '' ? '<w:p/>' : '<w:p>' + linePr + docxRunsXml(line) + '</w:p>';
+        body += line === '' ? '<w:p/>' : '<w:p>' + (inPart ? partPr : linePr) + docxRunsXml(line) + '</w:p>';
       });
       // Notes after the entry, numbered as in the text.
       if (noteSet.notes.length) {
