@@ -678,9 +678,6 @@
      show the space they print with and no page line; the numbers'
      alignment and weight; each part's words set in. */
   .poem-text.series-runon > .is-later-part { margin-top: var(--part-space, 0); padding-top: 0; border-top: 0; }
-  /* Parts with no space between: the blank line the part needs above its
-     number takes no room. */
-  .poem-text.series-runon.series-tight > .before-part { height: 0; overflow: hidden; }
   .poem-text.series-runon > .is-later-part::before { content: none; }
   .poem-text:not(.series-bold) > .is-part { font-weight: 400; }
   .poem-text[data-part-align="left"] > .is-part { text-align: left; }
@@ -7035,18 +7032,42 @@
   // style standing alone counts, in whatever order, so a part typed in by
   // hand starts its page at once; renumberSeries puts the numbers back in
   // order (after Add part, a style change, or on leaving the poem).
+  // No blank line is needed above a part's number (Jake, 2026-12-02):
+  // after a blank line (or at the top) a marker in the style counts in any
+  // order, as before; straight after a line of text it counts only as a
+  // number past the last part's (a symbol always), and the first part only at
+  // the top or after a blank line, so a stray "I" in a poem stays a line.
   function partLineIndexes(lines, style) {
     var out = [], want = 1;
     for (var i = 0; i < lines.length; i++) {
       var line = lines[i];
       if (typeof line !== 'string' || !line.trim() || IMAGE_LINE_RE.test(line)) continue;
-      if (i > 0 && (lines[i - 1] || '').trim() !== '') continue;
-      if (style) { if (seriesMarkerValue(line, style) !== null) out.push(i); }
-      else if (markerValue(stripFormatMarkers(line)) === want) { out.push(i); want++; }
+      var open = i === 0 || (lines[i - 1] || '').trim() === '';
+      if (!open && !out.length) continue;
+      if (style) {
+        var v = seriesMarkerValue(line, style);
+        if (v === null) continue;
+        if (open || v === 0 || v >= want) { out.push(i); want = (v || want) + 1; }
+      } else if (markerValue(stripFormatMarkers(line)) === want) { out.push(i); want++; }
     }
     return out;
   }
   function seriesParts(poem) { return partLineIndexes(poem.lines || [], poem.seriesStyle || null); }
+  // A private-use mark on parts' lines while an edit moves lines about.
+  var PART_TAG = '\uE010';
+  function tagPartLines(lines, starts) {
+    var out = lines.slice();
+    starts.forEach(function (i) { out[i] = PART_TAG + out[i]; });
+    return out;
+  }
+  function untagPartLines(lines) {
+    var starts = [];
+    var out = lines.map(function (l, i) {
+      if (typeof l === 'string' && l.charAt(0) === PART_TAG) { starts.push(i); return l.slice(1); }
+      return l;
+    });
+    return { lines: out, starts: starts };
+  }
   // A part's own title (optional), set under Titles & order in the series
   // bar and printed under its marker. poem.partTitles follows the parts in
   // order; reordering parts and + Add part keep it in step.
@@ -7062,12 +7083,11 @@
       parts: starts.map(function (st, k) { return lines.slice(st, k + 1 < starts.length ? starts[k + 1] : lines.length); })
     };
   }
-  // Puts chunks back together, one blank line between parts.
+  // Puts chunks back together, no blank line between parts.
   function joinSeriesChunks(pre, parts) {
     function trim(c) { c = c.slice(); while (c.length && !(c[c.length - 1] || '').trim()) c.pop(); return c; }
     var out = trim(pre), starts = [];
     parts.forEach(function (c) {
-      if (out.length) out.push('');
       starts.push(out.length);
       out = out.concat(trim(c));
     });
@@ -11161,14 +11181,12 @@
     ed.classList.toggle('series-bold', sOn && lay.bold);
     ed.dataset.partAlign = sOn ? lay.align : '';
     if (!sOn || !ed.dataset.partAlign) delete ed.dataset.partAlign;
-    ed.classList.toggle('series-tight', sOn && !lay.newPage && lay.space === 0);
-    ed.style.setProperty('--part-space', (sOn && !lay.newPage && lay.space > 1 ? (lay.space - 1) * 1.5 : 0) + 'em');
+    ed.style.setProperty('--part-space', (sOn && !lay.newPage ? lay.space * 1.5 : 0) + 'em');
     ed.style.setProperty('--part-indent', (sOn ? Math.round(lay.indent * 96 / 72) : 0) + 'px');
     Array.prototype.forEach.call(ed.children, function (r, ri) {
       if (r.nodeType !== 1) return;
       var pn = partStarts.indexOf(ri);
       r.classList.toggle('in-part', sOn && pn === -1 && ri > partStarts[0] && lay.indent > 0);
-      r.classList.toggle('before-part', sOn && partStarts.indexOf(ri + 1) > 0 && !(texts[ri] || '').trim());
       r.classList.toggle('is-part', pn !== -1);
       var pt = pn === -1 ? '' : partTitle(poem, pn);
       if (pt) r.dataset.partTitle = pt; else delete r.dataset.partTitle;
@@ -12378,8 +12396,11 @@
       var ci = atEnd ? -1 : caretLineIndex(editor);
       if (ci < 0 && !atEnd && editor.dataset.lastLine) ci = parseInt(editor.dataset.lastLine, 10);
       if (ci >= lines.length) ci = -1;
-      lines = lines.slice();
-      var mark = seriesMarker(1, style), caret;
+      // Every part's line is tagged while lines move, so the parts are known
+      // without finding them again (a number straight after a line of text
+      // only counts past the last part's, and the new one isn't numbered yet).
+      lines = tagPartLines(lines, starts);
+      var mark = PART_TAG + seriesMarker(1, style), caret;
       var empty = !lines.some(function (l) { return (l || '').trim(); });
       if (empty) { lines = [mark, '']; caret = 1; }
       else {
@@ -12387,26 +12408,28 @@
         var markAt = ci >= 0 && starts.indexOf(ci) !== -1;
         if (ci >= 0 && markAt) {
           // On a part's own marker: the new part goes just before it.
-          lines.splice(ci, 0, mark, '', ''); caret = ci + 1;
+          lines.splice(ci, 0, mark, ''); caret = ci + 1;
         } else if (ci >= 0 && !(lines[ci] || '').trim()) {
           // On an empty line: that line becomes the marker, with a blank
           // line before it and an empty line after it to type in.
-          if (ci > 0 && (lines[ci - 1] || '').trim()) { lines.splice(ci, 0, ''); ci++; }
           lines[ci] = mark;
           if (ci + 1 >= lines.length || (lines[ci + 1] || '').trim()) lines.splice(ci + 1, 0, '');
           caret = ci + 1;
         } else if (ci >= 0) {
           // In a line of text: the new part starts on the line after it,
           // and everything below joins the new part.
-          lines.splice(ci + 1, 0, '', mark, ''); caret = ci + 3;
+          if ((lines[ci + 1] || '').trim()) { lines.splice(ci + 1, 0, mark); caret = ci + 2; }
+          else { lines.splice(ci + 1, 0, mark, ''); caret = ci + 2; }
         } else {
           while (lines.length && !(lines[lines.length - 1] || '').trim()) lines.pop();
-          lines.push('', mark, '');
+          lines.push(mark, '');
           caret = lines.length - 1;
         }
       }
       poem.seriesStyle = style;
-      var newStarts = partLineIndexes(lines, style);
+      var untagged = untagPartLines(lines);
+      lines = untagged.lines;
+      var newStarts = untagged.starts;
       var fixed = renumberedLines(lines, newStarts, style);
       if (poem.partTitles) {
         var at2 = newStarts.indexOf(caret - 1);
@@ -12435,7 +12458,7 @@
       openPartMenu(e.clientX, e.clientY, items);
     });
     // Joining parts (Jake, 2026-11-09): Backspace at the start of a part
-    // (its number, the line under it, or the blank line above it), or
+    // (its number or the line under it; a blank line above it just goes), or
     // Delete at the end of the part before, takes out the boundary: the
     // part's stanzas join the part above, the number and its title go, and
     // the parts after it are renumbered.
@@ -12451,7 +12474,7 @@
     function joinPart(k, lines, starts) {
       var before = lines.slice(), titlesBefore = poem.partTitles;
       var at = starts[k], style = seriesStyleFor(poem);
-      lines = lines.slice();
+      lines = tagPartLines(lines, starts.filter(function (x, j) { return j !== k; }));
       lines.splice(at, 1);
       // Keep one blank line between the stanzas that meet, never two.
       if (at < lines.length && !(lines[at] || '').trim() && at > 0 && !(lines[at - 1] || '').trim()) lines.splice(at, 1);
@@ -12466,7 +12489,8 @@
       }
       poem.seriesStyle = style;
       var mark = stripFormatMarkers(before[at]).trim().replace(/[.:]$/, ''), prev = stripFormatMarkers(before[starts[k - 1]]).trim().replace(/[.:]$/, '');
-      setLines(renumberedLines(lines, partLineIndexes(lines, style), style), caret);
+      var untagged = untagPartLines(lines);
+      setLines(renumberedLines(untagged.lines, untagged.starts, style), caret);
       if (!partsList.hidden) paintParts();
       showToast('Joined part ' + mark + ' to part ' + prev + '.', 'Undo', function () {
         if (titlesBefore === undefined) delete poem.partTitles; else poem.partTitles = titlesBefore;
@@ -12563,11 +12587,9 @@
         if (!caretAtLineEdge(el, false)) return;
         if (starts.indexOf(i) !== -1) k = starts.indexOf(i);
         else if (starts.indexOf(i - 1) !== -1) k = starts.indexOf(i - 1);
-        else if (blank && starts.indexOf(i + 1) !== -1) k = starts.indexOf(i + 1);
       } else {
         if (!caretAtLineEdge(el, true)) return;
-        if (starts.indexOf(i + 1) !== -1) k = starts.indexOf(i + 1);
-        else if (!(lines[i + 1] || '').trim() && starts.indexOf(i + 2) !== -1 && !blank) k = starts.indexOf(i + 2);
+        if (starts.indexOf(i + 1) !== -1 && !blank) k = starts.indexOf(i + 1);
         else if (starts.indexOf(i) !== -1 && starts.indexOf(i) > 0) k = starts.indexOf(i);
       }
       if (k < 0) return;
@@ -12589,6 +12611,24 @@
       changed();
       if (!partsList.hidden) paintParts();
     });
+    // Series made before parts needed no blank line above their numbers
+    // (Jake, 2026-12-02) lose those blank lines when opened, as long as
+    // the very same parts are still found without them.
+    (function dropBlanksAboveParts() {
+      var lines = poem.lines || [], style = poem.seriesStyle || null, starts = partLineIndexes(lines, style);
+      var drop = {}, any = false;
+      starts.forEach(function (st, k) {
+        if (!k) return;
+        for (var j = st - 1; j >= 0 && !(lines[j] || '').trim(); j--) { drop[j] = true; any = true; }
+      });
+      if (!any) return;
+      var out = lines.filter(function (l, i) { return !drop[i]; });
+      var again = partLineIndexes(out, style);
+      if (again.length !== starts.length || again.some(function (li, k) { return out[li] !== lines[starts[k]]; })) return;
+      poem.lines = out;
+      renderEditor(editor, out);
+      changed();
+    })();
     paint();
     return bar;
   }
@@ -12955,7 +12995,7 @@
           else if (essay && i !== marks[0]) {
             while (kept.length && !(kept[kept.length - 1] || '').trim()) kept.pop();
             kept.push('***');
-          }
+          } else if (i !== marks[0] && kept.length && (kept[kept.length - 1] || '').trim()) kept.push('');
         });
         while (kept.length && !(kept[0] || '').trim()) kept.shift();
         poem.lines = kept;
@@ -12970,7 +13010,6 @@
         var style = poem.seriesStyle || { kind: 'roman', period: true, prefix: '' };
         var out = [];
         stanzas.forEach(function (st, k) {
-          if (out.length) out.push('');
           out.push(seriesMarker(k + 1, style));
           out = out.concat(st);
         });
