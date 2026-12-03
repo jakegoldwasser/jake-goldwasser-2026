@@ -7085,10 +7085,15 @@
       parts: starts.map(function (st, k) { return lines.slice(st, k + 1 < starts.length ? starts[k + 1] : lines.length); })
     };
   }
-  // Puts chunks back together, no blank line between parts.
+  // Puts chunks back together, no blank line between parts. The one
+  // blank line kept is above the first part when words come before it:
+  // the first part only counts at the top or after a blank line
+  // (partLineIndexes), and without it every part after it was lost too
+  // (Jake, 2026-12-03: Delete part and its words took out all the breaks).
   function joinSeriesChunks(pre, parts) {
     function trim(c) { c = c.slice(); while (c.length && !(c[c.length - 1] || '').trim()) c.pop(); return c; }
     var out = trim(pre), starts = [];
+    if (out.length && parts.length) out.push('');
     parts.forEach(function (c) {
       starts.push(out.length);
       out = out.concat(trim(c));
@@ -12384,13 +12389,20 @@
       if (j < 0 || j >= starts.length) return;
       var ch = seriesChunks(lines, starts), parts = ch.parts.slice();
       var tmp = parts[k]; parts[k] = parts[j]; parts[j] = tmp;
+      var titlesBefore = poem.partTitles;
       var titles = (poem.partTitles || []).slice();
       while (titles.length < starts.length) titles.push('');
       tmp = titles[k]; titles[k] = titles[j]; titles[j] = tmp;
       if (titles.some(function (t) { return (t || '').trim(); })) poem.partTitles = titles; else delete poem.partTitles;
       var joined = joinSeriesChunks(ch.pre, parts);
+      var moved = renumberedLines(joined.lines, joined.starts, style);
+      if (partLineIndexes(moved, style).length !== joined.starts.length) {
+        if (titlesBefore === undefined) delete poem.partTitles; else poem.partTitles = titlesBefore;
+        showToast('Couldn’t move it without losing the other parts’ breaks, so nothing changed.');
+        return;
+      }
       poem.seriesStyle = style;
-      setLines(renumberedLines(joined.lines, joined.starts, style), -1);
+      setLines(moved, -1);
       paintParts(j, dir);
       showToast('Moved the part to ' + stripFormatMarkers(poem.lines[joined.starts[j]]).trim() + '.');
     }
@@ -12549,6 +12561,12 @@
       var joined = joinSeriesChunks(ch.pre, parts);
       poem.seriesStyle = style;
       var fixed = renumberedLines(joined.lines, joined.starts, style);
+      // Never let an edit to one part lose the others' breaks.
+      if (partLineIndexes(fixed, style).length !== joined.starts.length) {
+        if (titlesBefore === undefined) delete poem.partTitles; else poem.partTitles = titlesBefore;
+        showToast('Couldn’t do that without losing the other parts’ breaks, so nothing changed.');
+        return null;
+      }
       var caret = focusK >= 0 && focusK < joined.starts.length ? joined.starts[focusK] + 1 : Math.max(0, Math.min(fixed.length - 1, before.length ? starts[k] - 1 : 0));
       if (caret >= fixed.length) caret = fixed.length - 1;
       setLines(fixed.length ? fixed : [''], caret);
@@ -12606,7 +12624,7 @@
         var l2 = serializeEditor(editor);
         joinPart(k, l2, partLineIndexes(l2, poem.seriesStyle || null));
       } });
-      items.push({ label: 'Delete ' + named + ' and its words', danger: true, fn: function () { deletePart(k); } });
+      items.push({ label: 'Delete ' + named + ' (its break and words)', title: 'Take out ' + named + ', its break and every line in it; the other parts and their breaks stay', danger: true, fn: function () { deletePart(k); } });
       // The small layout choices, right here (Jake, 2026-12-02).
       items.push({ label: (lay.newPage ? '✓ ' : '') + 'Each part on a new page', sep: true, fn: function () { setLayout('newPage', !lay.newPage); } });
       items.push({ label: 'Layout…', fn: function () { openLayout(); } });
