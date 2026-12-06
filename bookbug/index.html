@@ -713,6 +713,11 @@
      + Add part, at the cursor, is in the bar above. */
   .series-add-below { display: block; align-self: flex-start; width: auto; margin: 6px 0 4px; font-size: 11.5px; font-weight: 500; color: var(--ink-faint); border-color: var(--line); padding: 1px 8px; }
   .series-add-below:hover { color: var(--ink); }
+  /* The + beside the cursor's line in a series: adds a part there. */
+  .part-caret-plus { position: fixed; z-index: 40; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-faint); font: 600 15px/20px system-ui, sans-serif; text-align: center; cursor: pointer; opacity: 0.75; }
+  .part-caret-plus:hover, .part-caret-plus:focus-visible { opacity: 1; color: var(--ink); background: var(--accent-soft); }
+  .part-caret-plus[hidden] { display: none; }
+  @media print { .part-caret-plus { display: none !important; } }
   .series-parts.series-layout { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; gap: 6px 12px; text-align: left; }
   .series-parts.series-layout[hidden] { display: none; }
   .series-layout select { width: auto; }
@@ -7026,33 +7031,60 @@
   function isSeriesOn(poem, st) {
     return !!(poem && poem.series && !isSection(poem) && canBeSeries(poem, st));
   }
-  // Indexes of the lines that start parts: markers standing alone (top
-  // of the poem or after a blank line) that count 1, 2, 3… in order, so a
-  // stray "I" or "C" mid-poem never starts a page.
-  // With a numbering style chosen (poem.seriesStyle), any marker in that
-  // style standing alone counts, in whatever order, so a part typed in by
-  // hand starts its page at once; renumberSeries puts the numbers back in
-  // order (after Add part, a style change, or on leaving the poem).
-  // No blank line is needed above a part's number (Jake, 2026-12-02):
-  // after a blank line (or at the top) a marker in the style counts in any
-  // order, as before; straight after a line of text it counts only as a
-  // number past the last part's (a symbol always), and the first part only at
-  // the top or after a blank line, so a stray "I" in a poem stays a line.
+  // Indexes of the lines that start parts (Jake, 2026-12-06: one deleted
+  // blank line took out every part). A part is any line that is exactly
+  // the series' mark, wherever it stands: no blank line is needed above it,
+  // and no other line decides whether it counts, so typing or deleting
+  // anywhere else never adds, loses or renumbers a part. Adding a part is
+  // as plain as typing its mark on a line of its own. In a numbered style
+  // the line must be a number in that style, written as the style writes
+  // it (with its period when the style has one: "II." in Roman with
+  // periods, so a lone "I" in a poem stays a line); a symbol style's mark
+  // and the no-mark sign (∅) count as they are.
+  // A series saved without a style (older ones) takes the style its first
+  // part was typed in (legacySeriesStyle), found the old way.
   function partLineIndexes(lines, style) {
-    var out = [], want = 1;
+    lines = lines || [];
+    if (!style) style = legacySeriesStyle(lines);
+    if (!style) return [];
+    var out = [];
+    for (var i = 0; i < lines.length; i++) {
+      if (isPartLine(lines[i], style)) out.push(i);
+    }
+    return out;
+  }
+  function isPartLine(line, style) {
+    if (typeof line !== 'string' || !line.trim() || IMAGE_LINE_RE.test(line)) return false;
+    var v = seriesMarkerValue(line, style);
+    if (v === null) return false;
+    if (v > 0 && style.period && !/[.:]$/.test(stripFormatMarkers(line).trim())) return false;
+    return true;
+  }
+  // The old rule, only to read the style of a series saved without one:
+  // markers standing alone (top of the poem or after a blank line), the
+  // first counting 1.
+  function legacyFirstPart(lines) {
     for (var i = 0; i < lines.length; i++) {
       var line = lines[i];
       if (typeof line !== 'string' || !line.trim() || IMAGE_LINE_RE.test(line)) continue;
       var open = i === 0 || (lines[i - 1] || '').trim() === '';
-      if (!open && !out.length) continue;
-      if (style) {
-        var v = seriesMarkerValue(line, style);
-        if (v === null) continue;
-        if (open || v <= 0 || v >= want) { out.push(i); if (v > 0) want = v + 1; }
-      } else if (isNullMark(line)) out.push(i);
-      else if (markerValue(stripFormatMarkers(line)) === want) { out.push(i); want++; }
+      if (isNullMark(line)) return i;
+      if (open && markerValue(stripFormatMarkers(line)) === 1) return i;
     }
-    return out;
+    return -1;
+  }
+  function legacySeriesStyle(lines) {
+    var first = legacyFirstPart(lines || []);
+    if (first === -1) return null;
+    var style = { kind: 'roman', period: true, prefix: '' };
+    var t = stripFormatMarkers(lines[first]).replace(/\s+/g, ' ').trim();
+    if (t === NULL_MARK) { style.period = false; return style; }
+    style.period = /[.:]$/.test(t);
+    var m = /^((?:part|section|book|movement)\s+)?(.+?)[.:]?$/i.exec(t);
+    if (m[1]) style.prefix = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase();
+    if (/^\d/.test(m[2])) style.kind = 'number';
+    else if (/^[a-z]{3,}$/i.test(m[2]) && !/^[ivxlc]+$/i.test(m[2]) && markerValue(m[2]) !== null) style.kind = 'word';
+    return style;
   }
   function seriesParts(poem) { return partLineIndexes(poem.lines || [], poem.seriesStyle || null); }
   // A private-use mark on parts' lines while an edit moves lines about.
@@ -7085,15 +7117,11 @@
       parts: starts.map(function (st, k) { return lines.slice(st, k + 1 < starts.length ? starts[k + 1] : lines.length); })
     };
   }
-  // Puts chunks back together, no blank line between parts. The one
-  // blank line kept is above the first part when words come before it:
-  // the first part only counts at the top or after a blank line
-  // (partLineIndexes), and without it every part after it was lost too
-  // (Jake, 2026-12-03: Delete part and its words took out all the breaks).
+  // Puts chunks back together, no blank line between parts or above the
+  // first one (a part needs none: partLineIndexes).
   function joinSeriesChunks(pre, parts) {
     function trim(c) { c = c.slice(); while (c.length && !(c[c.length - 1] || '').trim()) c.pop(); return c; }
     var out = trim(pre), starts = [];
-    if (out.length && parts.length) out.push('');
     parts.forEach(function (c) {
       starts.push(out.length);
       out = out.concat(trim(c));
@@ -7234,17 +7262,7 @@
   // A series without a chosen style keeps the numbering it was typed
   // with: Roman or Arabic, with or without a period, "Part " kept.
   function seriesStyleFor(poem) {
-    if (poem.seriesStyle) return poem.seriesStyle;
-    var lines = poem.lines || [], first = partLineIndexes(lines)[0];
-    var style = { kind: 'roman', period: true, prefix: '' };
-    if (first === undefined) return style;
-    var t = stripFormatMarkers(lines[first]).replace(/\s+/g, ' ').trim();
-    style.period = /[.:]$/.test(t);
-    var m = /^((?:part|section|book|movement)\s+)?(.+?)[.:]?$/i.exec(t);
-    if (m[1]) style.prefix = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase();
-    if (/^\d/.test(m[2])) style.kind = 'number';
-    else if (/^[a-z]{3,}$/i.test(m[2]) && !/^[ivxlc]+$/i.test(m[2]) && markerValue(m[2]) !== null) style.kind = 'word';
-    return style;
+    return poem.seriesStyle || legacySeriesStyle(poem.lines || []) || { kind: 'roman', period: true, prefix: '' };
   }
   // Rewrites every part's marker in a style, counting 1, 2, 3… in order.
   // Bold, italics and indentation around a number stay as they were.
@@ -12215,6 +12233,7 @@
     addBelow.textContent = '+ Add part at the end';
     addBelow.title = 'Add a part after the last one';
     bar.addBelow = addBelow;
+    if (isSeriesOn(poem) && !poem.seriesStyle && legacySeriesStyle(poem.lines || [])) poem.seriesStyle = legacySeriesStyle(poem.lines || []);
     var partsBtn = document.createElement('button');
     partsBtn.type = 'button';
     partsBtn.className = 'series-add series-parts-btn';
@@ -12501,7 +12520,10 @@
       var empty = !lines.some(function (l) { return (l || '').trim(); });
       if (empty) { lines = [mark, '']; caret = 1; }
       else {
-        if (!starts.length) { lines = [mark, ''].concat(lines); starts = [0]; if (ci >= 0) ci += 2; }
+        // A series with no parts yet: at the cursor, just the one part there
+        // (what comes before it stays above the parts); at the end, a first
+        // part at the top too, so the poem is in parts.
+        if (!starts.length && ci < 0) { lines = [mark, ''].concat(lines); starts = [0]; }
         var markAt = ci >= 0 && starts.indexOf(ci) !== -1;
         if (before && ci >= 0) { lines.splice(ci, 0, mark); caret = ci + 1; }
         else if (ci >= 0 && markAt) {
@@ -12528,12 +12550,6 @@
       var untagged = untagPartLines(lines);
       lines = untagged.lines;
       var newStarts = untagged.starts;
-      // The first part needs a blank line above it unless it's at the top.
-      if (newStarts.length && newStarts[0] > 0 && (lines[newStarts[0] - 1] || '').trim()) {
-        lines.splice(newStarts[0], 0, '');
-        newStarts = newStarts.map(function (x) { return x + 1; });
-        if (caret >= newStarts[0] - 1) caret++;
-      }
       var fixed = renumberedLines(lines, newStarts, style);
       if (poem.partTitles) {
         var at2 = newStarts.indexOf(caret - 1);
@@ -12546,6 +12562,46 @@
     }
     add.addEventListener('click', function () { addPart(false); });
     addBelow.addEventListener('click', function () { addPart(true); });
+    // A small + beside the cursor's line (Jake, 2026-12-06): one click
+    // starts a part right there, the same as + Add part.
+    var caretPlus = document.createElement('button');
+    caretPlus.type = 'button';
+    caretPlus.className = 'part-caret-plus';
+    caretPlus.textContent = '+';
+    caretPlus.title = 'Add a part here';
+    caretPlus.setAttribute('aria-label', 'Add a part here');
+    caretPlus.hidden = true;
+    document.body.appendChild(caretPlus);
+    // Pressing it keeps the caret in the poem (mouse and touch alike).
+    caretPlus.addEventListener('pointerdown', function (e) { e.preventDefault(); });
+    caretPlus.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    caretPlus.addEventListener('click', function () { caretPlus.hidden = true; addPart(false); });
+    function placeCaretPlus() {
+      if (!editor.isConnected) {
+        caretPlus.remove();
+        document.removeEventListener('selectionchange', placeCaretPlus);
+        window.removeEventListener('scroll', placeCaretPlus, true);
+        window.removeEventListener('resize', placeCaretPlus);
+        return;
+      }
+      var sel = window.getSelection(), row = null;
+      if (isSeriesOn(poem) && sel.rangeCount && sel.isCollapsed && editor.contains(sel.anchorNode)) row = rowOfNode(sel.anchorNode);
+      if (!row || row.nodeType !== 1 || isMarkRow(row)) { caretPlus.hidden = true; return; }
+      var er = editor.getBoundingClientRect(), rr = row.getBoundingClientRect();
+      var lh = parseFloat(getComputedStyle(row).lineHeight) || rr.height || 20;
+      var cr = sel.getRangeAt(0).getClientRects()[0];
+      var top = cr && cr.height ? cr.top + cr.height / 2 : rr.top + Math.min(rr.height, lh) / 2;
+      // Just left of where the poem's lines start.
+      var ecs = getComputedStyle(editor), textLeft = er.left + (parseFloat(ecs.paddingLeft) || 0) + (parseFloat(ecs.borderLeftWidth) || 0);
+      caretPlus.style.left = Math.max(2, textLeft - 30) + 'px';
+      caretPlus.style.top = Math.round(top - 11) + 'px';
+      caretPlus.hidden = false;
+    }
+    document.addEventListener('selectionchange', placeCaretPlus);
+    window.addEventListener('scroll', placeCaretPlus, true);
+    window.addEventListener('resize', placeCaretPlus);
+    editor.addEventListener('input', function () { requestAnimationFrame(placeCaretPlus); });
+    editor.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== editor) caretPlus.hidden = true; }, 0); });
     // Right-click in the poem: Add part here, at the line clicked. A
     // right-click on selected text keeps the browser's own menu, for copy.
     editor.addEventListener('contextmenu', function (e) {
@@ -12671,6 +12727,16 @@
       });
       if (r) showToast(r.label === NULL_MARK ? 'Deleted the part.' : 'Deleted part ' + r.label + '.', 'Undo', r.undo);
     }
+    // Every part's number put back in order, only when asked.
+    function renumberAll() {
+      var lines = serializeEditor(editor);
+      poem.lines = lines;
+      var style = seriesStyleFor(poem), starts = partLineIndexes(lines, style), before = lines.slice();
+      poem.seriesStyle = style;
+      setLines(renumberedLines(lines, starts, style), -1);
+      if (!partsList.hidden) paintParts();
+      showToast('Numbered the parts in order.', 'Undo', function () { setLines(before, -1); if (!partsList.hidden) paintParts(); });
+    }
     function partMenuItems(k, lines, starts) {
       var hidden = isNullMark(lines[starts[k]]);
       var label = hidden ? '' : partLabel(lines, starts[k]), lay = seriesLayoutOf(poem);
@@ -12684,6 +12750,7 @@
         var l2 = serializeEditor(editor);
         joinPart(k, l2, partLineIndexes(l2, poem.seriesStyle || null));
       } });
+      if (seriesOutOfOrder(poem)) items.push({ label: 'Put the numbers in order', title: 'Number every part 1, 2, 3… from the top', fn: function () { renumberAll(); } });
       items.push({ label: 'Delete ' + named + ' (its break and words)', title: 'Take out ' + named + ', its break and every line in it; the other parts and their breaks stay', danger: true, fn: function () { deletePart(k); } });
       // The small layout choices, right here (Jake, 2026-12-02).
       items.push({ label: (lay.newPage ? '✓ ' : '') + 'Each part on a new page', sep: true, fn: function () { setLayout('newPage', !lay.newPage); } });
@@ -12717,13 +12784,25 @@
     var guardNoteAt = 0;
     function rowOfNode(n) { while (n && n.parentNode !== editor) n = n.parentNode; return n; }
     function isMarkRow(r) { return !!(r && r.nodeType === 1 && r.classList.contains('is-part')); }
+    // The line being typed in is never guarded, so a mark typed on it (a
+    // new part, as plain as typing a symbol) can be typed on or taken
+    // back until the cursor leaves that line.
+    var typingRow = null;
+    document.addEventListener('selectionchange', function () {
+      if (!typingRow) return;
+      var sel = window.getSelection();
+      if (!sel.rangeCount || rowOfNode(sel.anchorNode) !== typingRow) typingRow = null;
+    });
     editor.addEventListener('beforeinput', function (e) {
       if (!isSeriesOn(poem) || e.isComposing) return;
       var sel = window.getSelection();
       if (!sel.rangeCount) return;
       var rg = sel.getRangeAt(0), t = e.inputType || '';
+      if (/^history/.test(t)) return;
       var a = rowOfNode(rg.startContainer), b = rowOfNode(rg.endContainer);
       if (!a || !b) return;
+      if (a === b && a === typingRow && isMarkRow(a) && !(rg.collapsed && ((/^delete.*Backward$/.test(t) && caretAtLineEdge(a, false)) || (/^delete.*Forward$/.test(t) && caretAtLineEdge(a, true))))) return;
+      if (a === b && rg.collapsed && !isMarkRow(a) && /^insert(Text|ReplacementText|FromPaste)$/.test(t)) typingRow = a;
       var block = false;
       if (!rg.collapsed && a !== b) {
         for (var r = a; r; r = r.nextSibling) { if (isMarkRow(r)) { block = true; break; } if (r === b) break; }
@@ -12746,34 +12825,10 @@
     // Remember the last line the cursor was in, for + Add part.
     editor.addEventListener('keyup', function () { var i = caretLineIndex(editor); if (i >= 0) editor.dataset.lastLine = i; });
     editor.addEventListener('mouseup', function () { var i = caretLineIndex(editor); if (i >= 0) editor.dataset.lastLine = i; });
-    // Parts typed or deleted by hand get their numbers put back in
-    // order once the cursor leaves the poem.
-    editor.addEventListener('blur', function () {
-      if (!isSeriesOn(poem) || !seriesOutOfOrder(poem)) return;
-      var style = poem.seriesStyle;
-      poem.lines = renumberedLines(poem.lines, partLineIndexes(poem.lines, style), style);
-      renderEditor(editor, poem.lines);
-      changed();
-      if (!partsList.hidden) paintParts();
-    });
-    // Series made before parts needed no blank line above their numbers
-    // (Jake, 2026-12-02) lose those blank lines when opened, as long as
-    // the very same parts are still found without them.
-    (function dropBlanksAboveParts() {
-      var lines = poem.lines || [], style = poem.seriesStyle || null, starts = partLineIndexes(lines, style);
-      var drop = {}, any = false;
-      starts.forEach(function (st, k) {
-        if (!k) return;
-        for (var j = st - 1; j >= 0 && !(lines[j] || '').trim(); j--) { drop[j] = true; any = true; }
-      });
-      if (!any) return;
-      var out = lines.filter(function (l, i) { return !drop[i]; });
-      var again = partLineIndexes(out, style);
-      if (again.length !== starts.length || again.some(function (li, k) { return out[li] !== lines[starts[k]]; })) return;
-      poem.lines = out;
-      renderEditor(editor, out);
-      changed();
-    })();
+    // Nothing changes every part on its own (Jake, 2026-12-06: changes to
+    // all the parts come only from the menus). Numbers typed by hand stay
+    // as typed until Put the numbers in order (a part's menu); the blank
+    // lines a series was saved with stay as they are.
     paint();
     return bar;
   }
@@ -13172,9 +13227,9 @@
     renderAll();
     var n = poem.series ? seriesParts(poem).length : 0;
     if (!poem.series) showToast(label + ' is no longer a series.', 'Undo', undo);
-    else if (auto && essay) showToast('Now a series: each stretch between section breaks is a part (' + n + '). Backspace over a part’s number to join it to the part before.', 'Undo', undo);
-    else if (auto) showToast('Now a series: each stanza is a part (' + n + '). Backspace over a part’s number to join it to the part before.', 'Undo', undo);
-    else if (n < 2) showToast('Now a series. Use + Add part above the ' + (essay ? 'essay' : 'poem') + ' to add numbered parts; each begins a new page.', 'Undo', undo);
+    else if (auto && essay) showToast('Now a series: each stretch between section breaks is a part (' + n + '). Click a part’s number for its menu.', 'Undo', undo);
+    else if (auto) showToast('Now a series: each stanza is a part (' + n + '). Click a part’s number for its menu.', 'Undo', undo);
+    else if (n < 2) showToast('Now a series. Click + beside the cursor (or + Add part above the ' + (essay ? 'essay' : 'poem') + ') to add a part there; each begins a new page.', 'Undo', undo);
     else showToast('Now a series: ' + n + ' parts, each starting a new page.', 'Undo', undo);
   }
 
