@@ -717,6 +717,7 @@
   .part-caret-plus { position: fixed; z-index: 40; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-faint); font: 600 15px/20px system-ui, sans-serif; text-align: center; cursor: pointer; opacity: 0.75; }
   .part-caret-plus:hover, .part-caret-plus:focus-visible { opacity: 1; color: var(--ink); background: var(--accent-soft); }
   .part-caret-plus[hidden] { display: none; }
+  .poem-title.is-click-close { cursor: pointer; caret-color: transparent; }
   @media print { .part-caret-plus { display: none !important; } }
   .series-parts.series-layout { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; gap: 6px 12px; text-align: left; }
   .series-parts.series-layout[hidden] { display: none; }
@@ -13902,6 +13903,37 @@
       corner.appendChild(makeFocusBtn(expandedCard, poem.id));
       expandedCard.querySelectorAll('.poem-title-row > .series-tag, .poem-title-row > .tier-pill, .poem-title-row > .dots-btn').forEach(function (el) { corner.appendChild(el); });
       expandedCard.appendChild(corner);
+    }
+    // One click on an open entry's title closes it; a double-click edits
+    // the title (Jake, 2026-12-06). An untitled entry's title is editable
+    // straight away, so a new poem can be named as soon as it opens.
+    var openTitle = expandedCard.querySelector('.poem-title');
+    if (openTitle && !writerMQ.matches) {
+      var closeTimer = null;
+      var lockTitle = function () {
+        openTitle.readOnly = !!(openTitle.value || '').trim();
+        openTitle.classList.toggle('is-click-close', openTitle.readOnly);
+        if (openTitle.readOnly) openTitle.title = 'Click to close · double-click to edit the title';
+        else openTitle.removeAttribute('title');
+      };
+      lockTitle();
+      openTitle.addEventListener('mousedown', function (e) { if (openTitle.readOnly) e.preventDefault(); });
+      openTitle.addEventListener('click', function (e) {
+        if (!openTitle.readOnly || expandedCard.classList.contains('is-writing') || e.detail > 1) return;
+        clearTimeout(closeTimer);
+        closeTimer = setTimeout(close, 250);
+      });
+      openTitle.addEventListener('dblclick', function () {
+        clearTimeout(closeTimer);
+        if (!openTitle.readOnly) return;
+        openTitle.readOnly = false;
+        openTitle.classList.remove('is-click-close');
+        openTitle.removeAttribute('title');
+        openTitle.focus();
+        var end = openTitle.value.length;
+        openTitle.setSelectionRange(end, end);
+      });
+      openTitle.addEventListener('blur', lockTitle);
     }
     var expandedTitleRow = expandedCard.querySelector('.poem-title-row');
     expandedTitleRow.addEventListener('click', function (e) {
