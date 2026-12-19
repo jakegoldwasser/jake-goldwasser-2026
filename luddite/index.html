@@ -268,7 +268,7 @@
   /* A student reading a handed-back paper: the marking page, read-only. */
   body.reading #markScreen .markbar > :not(#markBack):not(.grow) { display: none !important; }
   body.reading #markScreen .markbar .grow .q { display: none; }
-  body.reading .gradebox, body.reading #endComment, body.reading .endwrap > label, body.reading .gradeprint { display: none !important; }
+  body.reading .gradebox, body.reading .gradeparts, body.reading #endComment, body.reading .endwrap > label, body.reading .gradeprint { display: none !important; }
   body.reading .endprint { display: block; font-size: 16px; }
   body.reading .endprint:not(:empty)::before { content: 'End comment'; display: block; font: 600 12px var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
   body.reading .paper { cursor: default; }
@@ -378,6 +378,13 @@
   .redit .x { background: none; border: 0; color: var(--muted); cursor: pointer; font: 400 16px var(--ui); }
   .redit td.w, .redit th.w { width: 70px; }
   .reditbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  /* A rubric scored in points: what it's worth and the grade beside it, then each level's share under its name. */
+  .repoints { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; font: 400 14px var(--ui); color: var(--muted); }
+  .repoints input { font: 600 14px var(--ui); color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: 8px; padding: 4px 6px; }
+  .repoints input[type=number] { width: 4.5em; }
+  .repoints input[type=text] { width: 7em; }
+  .redit th .credit { display: flex; align-items: center; gap: 2px; font: 400 12px var(--ui); color: var(--muted); padding: 0 4px 2px; }
+  .redit th .credit input { width: 3.6em; font-weight: 400; font-size: 12px; text-align: right; padding: 2px; }
   .pill.gradepill { background: var(--card); color: var(--pen); border: 1.5px solid var(--pen); font-weight: 700; }
   .gradewait b { font-family: var(--display); font-size: 20px; color: var(--pen); }
   #backList .item { cursor: pointer; text-align: left; }
@@ -571,6 +578,14 @@
   .gradebox input { width: 9em; font: 600 20px Literata, Georgia, serif; color: var(--pen); background: transparent; border: 0; border-radius: 10px;
     box-shadow: inset 0 0 0 1px var(--rule); padding: 6px 12px; text-align: center; }
   .gradebox input:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--pen); }
+  /* Two grades (a rubric scored in points, and one typed beside it): each part, then the total. Fixed widths so nothing shifts as the numbers change. */
+  .gradeparts { display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; margin-top: 14px; font: 600 12px var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .gradeparts .gp { display: inline-flex; align-items: baseline; gap: 6px; }
+  .gradeparts b { font: 600 20px Literata, Georgia, serif; letter-spacing: 0; text-transform: none; color: var(--pen); min-width: 2.4em; text-align: right; }
+  .gradeparts input { width: 3.2em; font: 600 20px Literata, Georgia, serif; color: var(--pen); background: transparent; border: 0; border-radius: 10px; padding: 2px 4px; text-align: right; box-shadow: inset 0 0 0 1px var(--edge); }
+  .gradeparts input:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--pen); }
+  .gradeparts .of { font: 400 15px var(--ui); letter-spacing: 0; text-transform: none; color: var(--muted); }
+  .gradeparts .gp.total { margin-left: auto; }
   .gradeprint { display: none; font: 600 14pt Literata, Georgia, serif; color: var(--pen); margin-top: 12px; }
   .fmtbtn { min-width: 34px; padding: 6px 0; border: 0; border-radius: 8px; background: none; box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink); font: 17px Literata, Georgia, serif; cursor: pointer; }
   .fmtbtn.on { background: var(--pen); color: var(--accent-ink); box-shadow: none; }
@@ -2060,7 +2075,8 @@
         <div class="endprint" id="endPrint"></div>
         <div class="reflectread" id="markReflect" hidden><b id="markReflectK">Reflection</b><div class="rtext" id="markReflectText"></div></div>
         <div class="rubricwrap" id="rubricWrap"></div>
-        <div class="gradebox"><label for="markGrade">Grade</label><input id="markGrade" maxlength="40" autocomplete="off" spellcheck="false"></div>
+        <div class="gradebox"><label for="markGrade">Grade</label><input id="markGrade" maxlength="80" autocomplete="off" spellcheck="false"></div>
+        <div class="gradeparts" id="gradeParts" hidden></div>
         <div class="gradeprint" id="gradePrint"></div>
       </div>
     </div>
@@ -2415,6 +2431,11 @@
     <input class="field wide" id="reName" maxlength="80" placeholder="Rubric name, e.g. Argument essay" aria-label="Rubric name" style="margin-top:10px">
     <div id="reGrid">
       <label class="fine" style="display:flex; gap:8px; align-items:center; justify-content:flex-start; margin-top:10px"><input type="checkbox" id="reWeighted"> Each skill counts for a percent of the grade</label>
+      <label class="fine" style="display:flex; gap:8px; align-items:center; justify-content:flex-start; margin-top:4px"><input type="checkbox" id="rePoints"> Score it in points</label>
+      <div class="repoints" id="rePointsRow" hidden>
+        Worth <input type="number" id="rePts" min="0.5" max="1000" step="0.5" aria-label="Points the rubric is worth"> points, called <input type="text" id="rePart" maxlength="24" placeholder="Rubric" aria-label="What the rubric's grade is called">
+        · plus <input type="text" id="reOther" maxlength="24" placeholder="e.g. Essay" aria-label="A separate grade beside it (optional)"> out of <input type="number" id="reOtherPts" min="0.5" max="1000" step="0.5" aria-label="Points the separate grade is out of">
+      </div>
       <div style="overflow-x:auto"><table class="redit" id="reTable"></table></div>
       <div class="reditbar">
         <button class="btn small ghost" type="button" id="reAddRow">+ Skill</button>
@@ -5417,6 +5438,7 @@
     $('reKind').hidden = !!rb;
     $('reName').value = editing.name;
     $('reWeighted').checked = !!editing.weighted;
+    drawPointsRow();
     $('rePaste').innerHTML = '';
     if (editKind === 'paste') $('rePaste').appendChild(blocksNode(editing.blocks || []));
     $('reFileView').innerHTML = '';
@@ -5772,9 +5794,17 @@
       var inp = el('input'); inp.value = l; inp.maxLength = 40; inp.setAttribute('aria-label', 'Level ' + (j + 1));
       inp.addEventListener('input', function () { e.levels[j] = inp.value; });
       th.appendChild(inp);
+      // Scored in points: the share of a skill's points this level earns.
+      if (e.points) {
+        var cr = el('span', 'credit'), ci = el('input');
+        ci.type = 'number'; ci.min = 0; ci.max = 100; ci.value = levelCredit(e, j); ci.setAttribute('aria-label', 'Percent of the points for ' + (l || 'this level'));
+        ci.addEventListener('input', function () { e.credit = e.levels.map(function (_, k) { return levelCredit(e, k); }); e.credit[j] = Math.max(0, Math.min(100, Number(ci.value) || 0)); });
+        cr.appendChild(ci); cr.appendChild(document.createTextNode('%'));
+        th.appendChild(cr);
+      }
       if (e.levels.length > 2) {
         var x = el('button', 'x', '×'); x.type = 'button'; x.title = 'Remove this level';
-        x.addEventListener('click', function () { e.levels.splice(j, 1); e.rows.forEach(function (row) { row.cells.splice(j, 1); }); drawRubricEditor(); });
+        x.addEventListener('click', function () { e.levels.splice(j, 1); if (e.credit) e.credit.splice(j, 1); e.rows.forEach(function (row) { row.cells.splice(j, 1); }); drawRubricEditor(); });
         th.appendChild(x);
       }
       hr.appendChild(th);
@@ -5784,7 +5814,7 @@
     t.appendChild(hr);
     e.rows.forEach(function (row, i) {
       var tr = el('tr');
-      var sk = el('td'), sa = el('textarea'); sa.value = row.skill; sa.placeholder = 'Skill'; sa.maxLength = 200;
+      var sk = el('td'), sa = el('textarea'); sa.value = row.skill; sa.placeholder = 'Skill'; sa.maxLength = 400;
       sa.addEventListener('input', function () { row.skill = sa.value; });
       sk.appendChild(sa); tr.appendChild(sk);
       e.levels.forEach(function (l, j) {
@@ -5821,6 +5851,31 @@
   $('reAddRow').addEventListener('click', function () { editing.rows.push({ skill: '', cells: [] }); drawRubricEditor(); });
   $('reAddLevel').addEventListener('click', function () { if (editing.levels.length < 6) { editing.levels.push('Level ' + (editing.levels.length + 1)); drawRubricEditor(); } });
   $('reWeighted').addEventListener('change', function () { editing.weighted = $('reWeighted').checked; drawRubricEditor(); });
+  // Score it in points: the rubric's grade is points (worth rePts, called rePart),
+  // optionally beside a separate grade typed in on the marking page (reOther, out of reOtherPts).
+  function drawPointsRow() {
+    var e = editing;
+    $('rePoints').checked = !!e.points;
+    $('rePointsRow').hidden = !e.points;
+    $('rePts').value = e.points || '';
+    $('rePart').value = e.part || '';
+    $('reOther').value = e.other ? e.other.name : '';
+    $('reOtherPts').value = e.other ? e.other.points : '';
+  }
+  $('rePoints').addEventListener('change', function () {
+    editing.points = $('rePoints').checked ? Number($('rePts').value) || 50 : 0;
+    if (editing.points && !editing.credit) editing.credit = editing.levels.map(function (_, k) { return levelCredit(editing, k); });
+    drawPointsRow();
+    drawRubricEditor();
+  });
+  $('rePts').addEventListener('input', function () { editing.points = Number($('rePts').value) || 0; });
+  $('rePart').addEventListener('input', function () { editing.part = $('rePart').value; });
+  function readOther() {
+    var n = $('reOther').value.trim(), pts = Number($('reOtherPts').value) || 0;
+    editing.other = n || pts ? { name: n || 'Other', points: pts } : null;
+  }
+  $('reOther').addEventListener('input', readOther);
+  $('reOtherPts').addEventListener('input', readOther);
   $('reName').addEventListener('input', function () { editing.name = $('reName').value; });
   $('reCancel').addEventListener('click', function () { $('rubricBox').hidden = true; });
   $('rubricBox').addEventListener('click', function (e) { if (e.target === $('rubricBox')) $('rubricBox').hidden = true; });
@@ -5835,6 +5890,12 @@
       e.rows = e.rows.filter(function (row) { return row.skill.trim(); });
       if (!e.rows.length) { say('Add at least one skill.'); e.rows.push({ skill: '', cells: [] }); drawRubricEditor(); return; }
       save = { id: e.id, name: name, weighted: e.weighted, levels: e.levels, rows: e.rows };
+      if ($('rePoints').checked) {
+        if (!(e.points > 0)) { say('Say how many points the rubric is worth.'); return; }
+        if (e.other && !(e.other.points > 0)) { say('Say how many points ' + e.other.name + ' is out of.'); return; }
+        save.points = e.points; save.part = (e.part || '').trim(); save.credit = e.levels.map(function (_, k) { return levelCredit(e, k); });
+        if (e.other && e.other.points > 0) save.other = { name: e.other.name, points: e.other.points };
+      }
     } else if (editKind === 'paste') {
       var blocks = blocksFrom($('rePaste'));
       if (!blocks.length) { say('Paste the rubric in first.'); return; }
@@ -10877,9 +10938,90 @@
     });
     return n && total ? { pct: Math.round(got / total * 100), done: n === rb.rows.length, n: n } : null;
   }
+  // A level's share of a skill's points, in percent: the rubric's own (`credit`),
+  // else in step up to the last level, as rubricPercent counts them.
+  function levelCredit(rb, j) {
+    var c = rb.credit && rb.credit[j];
+    return typeof c === 'number' && isFinite(c) ? c : Math.round((j + 1) / rb.levels.length * 100);
+  }
+  function fmtPts(n) { return String(Math.round(n * 2) / 2); }
+  // A rubric scored in points: the points earned so far, each skill worth its
+  // share of rb.points (its weight's, if weighted, else an equal share), times
+  // its level's credit. Nearest half point.
+  function rubricPoints(rb, scores) {
+    if (!rb || rb.kind === 'doc' || !rb.points || !scores) return null;
+    var all = 0, got = 0, n = 0;
+    rb.rows.forEach(function (row, i) {
+      var w = rb.weighted ? row.weight || 0 : 1;
+      all += w;
+      if (scores[i] >= 0) { n++; got += w * levelCredit(rb, scores[i]) / 100; }
+    });
+    return n && all ? { pts: Math.round(got / all * rb.points * 2) / 2, done: n === rb.rows.length, n: n } : null;
+  }
+
+  // Two grades (Jake, 2026-12-19: the 9th-grade comic out of 50, by its rubric,
+  // and the essay out of 50, typed in): in place of the one Grade box, the
+  // rubric's points, the other grade's box and the total. They're saved as the
+  // paper's grade, "Comic 46.5/50 · Essay 45/50 · 91.5/100", so sharing,
+  // printing and the gradebook show it as they show any grade.
+  function partsRubric() { var rb = piece && !reading && activeRubric(); return rb && rb.kind !== 'doc' && rb.points ? rb : null; }
+  function curScores(rb) { return piece.rubricScores && piece.rubricScores.length === rb.rows.length ? piece.rubricScores : null; }
+  function otherFromGrade(rb) {
+    if (!rb.other) return '';
+    var g = piece.grade || '', key = rb.other.name + ' ';
+    var at = g.indexOf(key);
+    var m = at === -1 ? null : g.slice(at + key.length).match(/^(\d+(?:\.\d+)?)\//);
+    return m ? m[1] : '';
+  }
+  function partsGrade(rb, otherVal) {
+    var rp = rubricPoints(rb, curScores(rb)), bits = [];
+    var name = (rb.part || '').trim();
+    if (rp) bits.push((name ? name + ' ' : '') + fmtPts(rp.pts) + '/' + fmtPts(rb.points));
+    var o = rb.other && otherVal !== '' && isFinite(Number(otherVal)) ? Number(otherVal) : null;
+    if (o !== null) bits.push(rb.other.name + ' ' + fmtPts(o) + '/' + fmtPts(rb.other.points));
+    if (rp && rp.done && o !== null) bits.push(fmtPts(rp.pts + o) + '/' + fmtPts(rb.points + rb.other.points));
+    return bits.join(' · ');
+  }
+  function drawGradeParts() {
+    var rb = partsRubric(), box = $('gradeParts');
+    document.querySelector('#markScreen .gradebox').hidden = !!rb;
+    box.hidden = !rb;
+    box.innerHTML = '';
+    if (!rb) return;
+    var rp = rubricPoints(rb, curScores(rb));
+    function part(label, valueNode, of) {
+      var g = el('span', 'gp');
+      g.appendChild(el('span', null, label));
+      g.appendChild(valueNode);
+      g.appendChild(el('span', 'of', '/ ' + fmtPts(of)));
+      box.appendChild(g);
+      return g;
+    }
+    part((rb.part || '').trim() || 'Rubric', el('b', null, rp ? fmtPts(rp.pts) : '—'), rb.points);
+    if (!rb.other) return;
+    var inp = el('input');
+    inp.inputMode = 'decimal'; inp.autocomplete = 'off'; inp.value = otherFromGrade(rb);
+    inp.setAttribute('aria-label', rb.other.name + ' grade, out of ' + fmtPts(rb.other.points));
+    part(rb.other.name, inp, rb.other.points);
+    var tot = el('b'), tg = part('Total', tot, rb.points + rb.other.points);
+    tg.classList.add('total');
+    function sum() {
+      var o = inp.value.trim();
+      tot.textContent = rp && rp.done && o !== '' && isFinite(Number(o)) ? fmtPts(rp.pts + Number(o)) : '—';
+    }
+    sum();
+    inp.addEventListener('input', function () {
+      piece.grade = partsGrade(rb, inp.value.trim());
+      $('markGrade').value = piece.grade;
+      sum();
+      showGradePrint();
+      queueSave();
+    });
+  }
   function renderRubric() {
     var box = $('rubricWrap');
     box.innerHTML = '';
+    drawGradeParts();
     if (!piece) return;
     var rb = activeRubric();
     if (!rb) {
@@ -10903,8 +11045,9 @@
     var head = el('div', 'rubrichead');
     head.appendChild(el('span', 't', 'Rubric: ' + rb.name));
     if (!reading) head.appendChild(button('Change', 'linkish', function () { pickRubricFor(piece.code); }));
-    var pct = rubricPercent(rb, scores);
-    if (pct) head.appendChild(el('span', 'score', 'Rubric score: ' + pct.pct + '%' + (pct.done ? '' : ' (' + pct.n + ' of ' + rb.rows.length + ' skills so far)')));
+    var pct = rubricPercent(rb, scores), rpts = rubricPoints(rb, scores);
+    if (rpts) head.appendChild(el('span', 'score', ((rb.part || '').trim() || 'Rubric') + ': ' + fmtPts(rpts.pts) + ' / ' + fmtPts(rb.points) + (rpts.done ? '' : ' (' + rpts.n + ' of ' + rb.rows.length + ' skills so far)')));
+    else if (pct) head.appendChild(el('span', 'score', 'Rubric score: ' + pct.pct + '%' + (pct.done ? '' : ' (' + pct.n + ' of ' + rb.rows.length + ' skills so far)')));
     box.appendChild(head);
     var t = el('table', 'rtable'), thead = el('thead'), hr = el('tr');
     hr.appendChild(el('th', null, 'Skill'));
@@ -10922,6 +11065,13 @@
           if (!piece.rubric) piece.rubric = rb;
           piece.rubricScores = scores.slice();
           piece.rubricScores[i] = scores[i] === j ? -1 : j;
+          // Scored in points: the grade follows the clicks.
+          if (rb.points) {
+            var ov = $('gradeParts').querySelector('input');
+            piece.grade = partsGrade(rb, ov ? ov.value.trim() : otherFromGrade(rb));
+            $('markGrade').value = piece.grade;
+            showGradePrint();
+          }
           renderRubric();
           queueSave();
         });
@@ -11451,7 +11601,8 @@
     var head = el('div', 'pphead');
     head.appendChild(el('b', null, who(p.name, p.email)));
     var pct = rb.kind !== 'doc' ? rubricPercent(rb, p.rubricScores) : null;
-    head.appendChild(el('span', null, 'Rubric: ' + rb.name + (pct ? ' · ' + pct.pct + '%' : '')));
+    var rpts = rb.kind !== 'doc' ? rubricPoints(rb, p.rubricScores) : null;
+    head.appendChild(el('span', null, 'Rubric: ' + rb.name + (rpts ? ' · ' + fmtPts(rpts.pts) + '/' + fmtPts(rb.points) : pct ? ' · ' + pct.pct + '%' : '')));
     box.appendChild(head);
     if (rb.kind === 'doc') { var d = el('div', 'rubricdoc'); d.appendChild(blocksNode(rb.blocks || [])); box.appendChild(d); }
     else box.appendChild(rubricGrid(rb, p.rubric && p.rubricScores && p.rubricScores.length === rb.rows.length ? p.rubricScores : null));

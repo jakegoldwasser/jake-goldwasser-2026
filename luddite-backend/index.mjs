@@ -1873,7 +1873,7 @@ async function routeLuddite(event, method, path, info) {
     const base = String(body.text || '').slice(0, MAX_STORED_CHARS);
     const marks = cleanMarks(body.marks, base.length);
     const rubric = body.rubric ? cleanRubric(body.rubric) : null;
-    const saved = { base, marks, endComment: String(body.endComment || '').slice(0, 8000), grade: String(body.grade || '').replace(/\s+/g, ' ').trim().slice(0, 40),
+    const saved = { base, marks, endComment: String(body.endComment || '').slice(0, 8000), grade: String(body.grade || '').replace(/\s+/g, ' ').trim().slice(0, 80),
       rubric, rubricScores: cleanScores(body.rubricScores || [], rubric), at: Date.now() };
     if (Buffer.byteLength(JSON.stringify(saved)) > MAX_ITEM_BYTES) throw new HttpError(413, 'too_many_marks');
     await mutate('luddite:early:' + room.code + ':' + sub, (x) => ({ ...saved, ...(x && !x.usedAt ? { returnedAt: x.returnedAt || null, view: x.view } : {}) }));
@@ -1950,7 +1950,7 @@ async function routeLuddite(event, method, path, info) {
       marks = cleanMarks(reanchorMarks(cleanMarks(body.marks, body.text.length), body.text, text), text.length);
     } else marks = cleanMarks(body.marks, piece.text.length);
     const endComment = String(body.endComment || '').slice(0, 8000);
-    const grade = String(body.grade || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    const grade = String(body.grade || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     const rubric = body.rubric === undefined ? piece.rubric || null : cleanRubric(body.rubric);
     const rubricScores = cleanScores(body.rubricScores === undefined ? piece.rubricScores : body.rubricScores, rubric);
     const saved = await mutate('luddite:sub:' + piece.id, (x) => {
@@ -2909,13 +2909,30 @@ function cleanRubric(x) {
   if (levels.length < 2) return null;
   const weighted = !!x.weighted;
   const rows = (Array.isArray(x.rows) ? x.rows : []).slice(0, 25).map((row) => ({
-    skill: str(row && row.skill, 200),
+    skill: str(row && row.skill, 400),
     cells: levels.map((_, i) => str(row && Array.isArray(row.cells) ? row.cells[i] : '', 400)),
     ...(weighted ? { weight: Math.max(0, Math.min(100, Math.round(Number(row && row.weight) || 0))) } : {})
   })).filter((row) => row.skill);
   if (!rows.length) return null;
   const id = /^[a-z0-9]{6,16}$/.test(String(x.id || '')) ? String(x.id) : randomUUID().replace(/-/g, '').slice(0, 12);
-  return { id, name: str(x.name, 80) || 'Rubric', levels, weighted, rows };
+  return { id, name: str(x.name, 80) || 'Rubric', levels, weighted, rows, ...rubricPointsOf(x, levels, str) };
+}
+// A grid scored in points (Jake, 2026-12-19: the 9th-grade comic, 50 points
+// beside a 50-point essay): `points` it's worth, `part` what that grade is
+// called, `credit` each level's share of a skill's points (percent), and
+// `other`, a separate grade typed in beside it ({ name, points }).
+function rubricPointsOf(x, levels, str) {
+  const pts = (v) => { const n = Math.round(Number(v) * 2) / 2; return n > 0 && n <= 1000 ? n : 0; };
+  const points = pts(x.points);
+  if (!points) return {};
+  const credit = levels.map((_, i) => {
+    const c = Number(Array.isArray(x.credit) ? x.credit[i] : NaN);
+    return Number.isFinite(c) ? Math.max(0, Math.min(100, Math.round(c))) : Math.round((i + 1) / levels.length * 100);
+  });
+  const out = { points, part: str(x.part, 24), credit };
+  const op = pts(x.other && x.other.points);
+  if (op) out.other = { name: str(x.other.name, 24) || 'Other', points: op };
+  return out;
 }
 // A rubric the teacher brings in whole instead of building as a grid:
 // pasted (`blocks`: paragraphs and tables, kept as plain text), or a PDF
