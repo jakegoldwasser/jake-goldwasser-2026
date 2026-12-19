@@ -2023,7 +2023,8 @@ async function routeLuddite(event, method, path, info) {
   }
 
   // PUT /luddite/import { code, email, name, text, label, source } -- one paper
-  // brought in from elsewhere (a class's Exam.net exam): handed in to this
+  // brought in from elsewhere (a class's Exam.net exam, or a Google Doc a student
+  // turned in through Classroom: source 'Google Drive'): handed in to this
   // session for that student, as if they'd written it here, so it's marked up,
   // shared and printed like any other. The page sends one student at a time.
   // A student who isn't in the session yet is added, admitted and handed in,
@@ -2040,7 +2041,7 @@ async function routeLuddite(event, method, path, info) {
     const text = String(body.text || '').replace(/\r\n?/g, '\n');
     if (!text.trim()) throw new HttpError(400, 'empty');
     if (text.length > MAX_SUBMISSION_CHARS) throw new HttpError(413, 'too_long');
-    const source = ['Exam.net'].includes(body.source) ? body.source : 'Exam.net';
+    const source = ['Exam.net', 'Google Drive'].includes(body.source) ? body.source : 'Exam.net';
     const label = String(body.label || '').replace(/[\r\n\/\\]/g, ' ').trim().slice(0, 60) || source;
     const found = Object.entries(room.students || {}).find(([, st]) => lower(st.email) === email);
     const sub = found ? found[0] : 'imp' + createHmac('sha256', 'luddite-import').update(email).digest('base64url').replace(/[^A-Za-z0-9]/g, '').slice(0, 22);
@@ -2798,7 +2799,7 @@ async function sharedNowPaper(email, earlyId, paperId) {
   }).catch(() => {});
 }
 
-// `imported`: where a paper brought in from elsewhere came from ('Exam.net'):
+// `imported`: where a paper brought in from elsewhere came from ('Exam.net', 'Google Drive'):
 // handed in as it is, with no writing log, never late (PUT /luddite/import).
 async function handInFor(room, code, me, s, text, label, auto, imported) {
   const words = (text.trim().match(/\S+/g) || []).length;
