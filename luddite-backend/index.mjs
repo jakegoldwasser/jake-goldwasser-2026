@@ -867,10 +867,14 @@ async function ownSub(id, me, role) {
 function cleanMarks(list, length) {
   if (!Array.isArray(list)) throw new HttpError(400, 'bad_marks');
   if (list.length > MAX_MARKS) throw new HttpError(413, 'too_many_marks');
+  // One mark that doesn't fit is left out, never the whole save: every save
+  // sends all of a paper's marks, so refusing it for one bad mark refused every
+  // save after it and lost the rest of the grading (Jake, 2026-12-20: a Tab
+  // indent, an insert of only whitespace, did that to two papers).
   let chars = 0;
   const out = list.map((m) => {
     const type = m && m.type;
-    if (!['margin', 'strike', 'insert', 'arrow', 'bold', 'circle'].includes(type)) throw new HttpError(400, 'bad_marks');
+    if (!['margin', 'strike', 'insert', 'arrow', 'bold', 'circle'].includes(type)) return null;
     const clamp = (v) => Math.max(0, Math.min(length, Math.floor(Number(v) || 0)));
     let start = clamp(m.start);
     let end = type === 'insert' ? start : Math.max(start, clamp(m.end));
@@ -878,9 +882,10 @@ function cleanMarks(list, length) {
     // (an orphan, on words since deleted, has no place in the text)
     const orphan = type !== 'strike' && m.orphan ? String(m.orphan).slice(0, 300) : '';
     if (orphan) { start = 0; end = 0; }
-    if (type !== 'insert' && end === start && !orphan) throw new HttpError(400, 'bad_marks');
+    if (type !== 'insert' && end === start && !orphan) return null;
     const note = String(m.note || '').slice(0, 2000);
-    if (type === 'insert' && !note.trim()) throw new HttpError(400, 'bad_marks');
+    // (an insert may be only a space or a tab: Tab in the paper suggests an indent)
+    if (type === 'insert' && !note) return null;
     chars += note.length;
     const mark = { id: String(m.id || '').slice(0, 40) || randomUUID().slice(0, 8), type, start, end, note, at: Number(m.at) || Date.now() };
     if (type === 'arrow') mark.head = m.head === 'start' ? 'start' : 'end';
@@ -901,7 +906,7 @@ function cleanMarks(list, length) {
       if (/[bix]/.test(f)) mark.fmt = f.padEnd(note.length, ' ');
     }
     return mark;
-  });
+  }).filter(Boolean);
   if (chars > MAX_MARK_CHARS) throw new HttpError(413, 'too_many_marks');
   return out;
 }

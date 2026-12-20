@@ -11188,9 +11188,13 @@
     var p = piece;
     var path = p.early ? '/luddite/early' : '/luddite/marks';
     var body = Object.assign(p.early ? { code: p.code, sub: p.sub } : { id: p.id }, { text: p.text, marks: p.marks, endComment: p.endComment || '', grade: p.grade || '', rubric: p.rubric || null, rubricScores: p.rubricScores || [] });
+    // Kept on this computer until the server has it, whatever stops the save
+    // (Jake, 2026-12-20: saves refused for a while lost two papers' comments
+    // once he moved on). Opening the paper again puts them back and saves.
+    var kept = keepPendingMarks(p.id, path, body);
     try {
       await api(path, body);
-      dropPendingMarks(p.id);
+      dropPendingMarks(p.id, kept);
       if (p === piece) $('markSaved').textContent = 'Saved';
       // The session's list counts it graded at once (its bubble, the next step).
       if (!p.early && teacherRoom && teacherRoom.submissions) teacherRoom.submissions.forEach(function (x) {
@@ -11199,8 +11203,7 @@
       var es = p.early && teacherRoom && teacherRoom.code === p.code && teacherRoom.students && teacherRoom.students[p.sub];
       if (es) { es.earlyMarked = (p.marks || []).length + ((p.endComment || '').trim() ? 1 : 0); es.earlyGrade = p.grade || ''; }
     } catch (e) {
-      if (e.offline) keepPendingMarks(p.id, path, body);
-      if (p === piece) $('markSaved').textContent = e.offline ? 'Offline · saved on this computer' : e.message === 'too_many_marks' ? 'Too many comments to save' : 'Couldn’t save — retrying';
+      if (p === piece) $('markSaved').textContent = e.offline ? 'Offline · saved on this computer' : e.message === 'too_many_marks' ? 'Too many comments to save' : 'Couldn’t save · kept here';
       if (e.message !== 'too_many_marks' && e.message !== 'signed_out') { clearTimeout(markSaveTimer); markSaveTimer = setTimeout(saveMarks, 4000); }
     }
   }
@@ -12575,8 +12578,10 @@
   // A teacher's comments not yet saved, by paper id.
   var MARKS_KEY = 'luddite.pendingMarks';
   function pendingMarks() { try { return JSON.parse(load(MARKS_KEY) || '{}') || {}; } catch (e) { return {}; } }
-  function keepPendingMarks(id, path, body) { var m = pendingMarks(); m[id] = { path: path, body: body, at: Date.now() }; store(MARKS_KEY, JSON.stringify(m)); }
-  function dropPendingMarks(id) { var m = pendingMarks(); if (!m[id]) return; delete m[id]; store(MARKS_KEY, Object.keys(m).length ? JSON.stringify(m) : null); }
+  var pendingSeq = 0;
+  function keepPendingMarks(id, path, body) { var m = pendingMarks(), at = Date.now() * 1000 + (pendingSeq++ % 1000); m[id] = { path: path, body: body, at: at }; store(MARKS_KEY, JSON.stringify(m)); return at; }
+  // (with `at`, only if nothing newer was kept meanwhile: a later save's copy stays until it lands)
+  function dropPendingMarks(id, at) { var m = pendingMarks(); if (!m[id] || (at && m[id].at !== at)) return; delete m[id]; store(MARKS_KEY, Object.keys(m).length ? JSON.stringify(m) : null); }
 
   // The student's room as last heard from the server.
   function roomInfoKey(code) { return 'luddite.roomInfo.' + me.email + '.' + code; }
@@ -12654,7 +12659,8 @@
         // (the paper open now saves itself, with these on it)
         if (piece && piece.id === id && !$('markScreen').hidden) continue;
         try { await api(marks[id].path, marks[id].body); dropPendingMarks(id); }
-        catch (e) { if (e.offline) break; if (!(e.status >= 500)) dropPendingMarks(id); }
+        // (dropped only when the paper is gone or not this teacher's; any other refusal keeps them)
+        catch (e) { if (e.offline) break; if (e.status === 403 || e.status === 404) dropPendingMarks(id); }
       }
       // The writing's backup, now rather than at the next heartbeat.
       if (writing && !locked && !netDown) report('writing');
