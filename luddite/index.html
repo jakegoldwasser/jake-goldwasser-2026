@@ -288,6 +288,9 @@
   .rtable td.cell { cursor: pointer; color: var(--muted); }
   .rtable td.cell:hover { background: var(--hover); }
   .rtable td.cell.on { background: var(--pen-wash); color: var(--ink); box-shadow: inset 0 0 0 2px var(--pen); }
+  /* A 1 to 5 grid: narrow number columns, so the skill gets the room. */
+  .rtable.nums td.skill { width: auto; }
+  .rtable.nums th.num, .rtable.nums td.cell { width: 52px; text-align: center; vertical-align: middle; }
   body.reading .rtable td.cell { cursor: default; }
   body.reading .rtable td.cell:hover:not(.on) { background: none; }
   .rubricpick { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -5639,16 +5642,16 @@
   }
   // A grid rubric as a table to read, with the levels picked (if any) marked.
   function rubricGrid(rb, scores) {
-    var t = el('table', 'rtable'), thead = el('thead'), hr = el('tr');
+    var nums = isScale5(rb), t = el('table', 'rtable' + (nums ? ' nums' : '')), thead = el('thead'), hr = el('tr');
     hr.appendChild(el('th', null, 'Skill'));
-    rb.levels.forEach(function (l) { hr.appendChild(el('th', null, l)); });
+    rb.levels.forEach(function (l) { hr.appendChild(el('th', nums ? 'num' : null, l)); });
     if (rb.weighted) hr.appendChild(el('th', 'w', '% of grade'));
     thead.appendChild(hr); t.appendChild(thead);
     var tb = el('tbody');
     rb.rows.forEach(function (row, i) {
       var tr = el('tr');
       tr.appendChild(el('td', 'skill', row.skill));
-      rb.levels.forEach(function (l, j) { var td = el('td', 'cell' + (scores && scores[i] === j ? ' on' : ''), row.cells[j] || ''); td.title = l; tr.appendChild(td); });
+      rb.levels.forEach(function (l, j) { var td = el('td', 'cell' + (scores && scores[i] === j ? ' on' : ''), row.cells[j] || (nums ? l : '')); td.title = l; tr.appendChild(td); });
       if (rb.weighted) tr.appendChild(el('td', 'w', (row.weight || 0) + '%'));
       tb.appendChild(tr);
     });
@@ -10965,7 +10968,15 @@
   // paper's grade, "Comic 46.5/50 · Essay 45/50 · 91.5/100", so sharing,
   // printing and the gradebook show it as they show any grade.
   function partsRubric() { var rb = piece && !reading && activeRubric(); return rb && rb.kind !== 'doc' && rb.points ? rb : null; }
-  function curScores(rb) { return piece.rubricScores && piece.rubricScores.length === rb.rows.length ? piece.rubricScores : null; }
+  // A grid whose levels are 1 to 5 starts every paper at 3 for each skill
+  // (Jake, 2026-12-22). Only on the marking page: nothing is saved, and the
+  // paper isn't graded, until a level is clicked or the other grade is typed.
+  function isScale5(rb) { return !!rb && !!rb.levels && rb.levels.join() === '1,2,3,4,5'; }
+  function curScores(rb) {
+    var s = piece.rubricScores && piece.rubricScores.length === rb.rows.length ? piece.rubricScores : null;
+    if (!reading && isScale5(rb) && !(s && s.some(function (x) { return x >= 0; }))) return rb.rows.map(function () { return 2; });
+    return s;
+  }
   function otherFromGrade(rb) {
     if (!rb.other) return '';
     var g = piece.grade || '', key = rb.other.name + ' ';
@@ -11011,6 +11022,9 @@
     }
     sum();
     inp.addEventListener('input', function () {
+      // The levels showing are part of this grade, so they're saved with it.
+      var cur = curScores(rb);
+      if (cur) { if (!piece.rubric) piece.rubric = rb; piece.rubricScores = cur.slice(); }
       piece.grade = partsGrade(rb, inp.value.trim());
       $('markGrade').value = piece.grade;
       sum();
@@ -11041,7 +11055,7 @@
       box.appendChild(dh);
       return;
     }
-    var scores = piece.rubricScores && piece.rubricScores.length === rb.rows.length ? piece.rubricScores : rb.rows.map(function () { return -1; });
+    var scores = curScores(rb) || rb.rows.map(function () { return -1; }), nums = isScale5(rb);
     var head = el('div', 'rubrichead');
     head.appendChild(el('span', 't', 'Rubric: ' + rb.name));
     if (!reading) head.appendChild(button('Change', 'linkish', function () { pickRubricFor(piece.code); }));
@@ -11049,9 +11063,9 @@
     if (rpts) head.appendChild(el('span', 'score', ((rb.part || '').trim() || 'Rubric') + ': ' + fmtPts(rpts.pts) + ' / ' + fmtPts(rb.points) + (rpts.done ? '' : ' (' + rpts.n + ' of ' + rb.rows.length + ' skills so far)')));
     else if (pct) head.appendChild(el('span', 'score', 'Rubric score: ' + pct.pct + '%' + (pct.done ? '' : ' (' + pct.n + ' of ' + rb.rows.length + ' skills so far)')));
     box.appendChild(head);
-    var t = el('table', 'rtable'), thead = el('thead'), hr = el('tr');
+    var t = el('table', 'rtable' + (nums ? ' nums' : '')), thead = el('thead'), hr = el('tr');
     hr.appendChild(el('th', null, 'Skill'));
-    rb.levels.forEach(function (l) { hr.appendChild(el('th', null, l)); });
+    rb.levels.forEach(function (l) { hr.appendChild(el('th', nums ? 'num' : null, l)); });
     if (rb.weighted) hr.appendChild(el('th', 'w', '% of grade'));
     thead.appendChild(hr); t.appendChild(thead);
     var tb = el('tbody');
@@ -11059,12 +11073,13 @@
       var tr = el('tr');
       tr.appendChild(el('td', 'skill', row.skill));
       rb.levels.forEach(function (l, j) {
-        var td = el('td', 'cell' + (scores[i] === j ? ' on' : ''), row.cells[j] || '');
+        var td = el('td', 'cell' + (scores[i] === j ? ' on' : ''), row.cells[j] || (nums ? l : ''));
         td.title = l;
         if (!reading) td.addEventListener('click', function () {
           if (!piece.rubric) piece.rubric = rb;
           piece.rubricScores = scores.slice();
-          piece.rubricScores[i] = scores[i] === j ? -1 : j;
+          // On a 1 to 5 grid a click on the level already picked keeps it.
+          piece.rubricScores[i] = scores[i] === j && !nums ? -1 : j;
           // Scored in points: the grade follows the clicks.
           if (rb.points) {
             var ov = $('gradeParts').querySelector('input');
