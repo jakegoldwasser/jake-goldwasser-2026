@@ -5798,7 +5798,8 @@
       inp.addEventListener('input', function () { e.levels[j] = inp.value; });
       th.appendChild(inp);
       // Scored in points: the share of a skill's points this level earns.
-      if (e.points) {
+      // Not on a 1 to 5 grid, whose grade is typed on the marking page.
+      if (e.points && !isScale5(e)) {
         var cr = el('span', 'credit'), ci = el('input');
         ci.type = 'number'; ci.min = 0; ci.max = 100; ci.value = levelCredit(e, j); ci.setAttribute('aria-label', 'Percent of the points for ' + (l || 'this level'));
         ci.addEventListener('input', function () { e.credit = e.levels.map(function (_, k) { return levelCredit(e, k); }); e.credit[j] = Math.max(0, Math.min(100, Number(ci.value) || 0)); });
@@ -10952,7 +10953,8 @@
   // share of rb.points (its weight's, if weighted, else an equal share), times
   // its level's credit. Nearest half point.
   function rubricPoints(rb, scores) {
-    if (!rb || rb.kind === 'doc' || !rb.points || !scores) return null;
+    // A 1 to 5 grid is feedback only: its grade is typed in, never worked out.
+    if (!rb || rb.kind === 'doc' || !rb.points || !scores || isScale5(rb)) return null;
     var all = 0, got = 0, n = 0;
     rb.rows.forEach(function (row, i) {
       var w = rb.weighted ? row.weight || 0 : 1;
@@ -10977,20 +10979,39 @@
     if (!reading && isScale5(rb) && !(s && s.some(function (x) { return x >= 0; }))) return rb.rows.map(function () { return 2; });
     return s;
   }
-  function otherFromGrade(rb) {
-    if (!rb.other) return '';
-    var g = piece.grade || '', key = rb.other.name + ' ';
+  function numFromGrade(name) {
+    var g = piece.grade || '', key = name + ' ';
     var at = g.indexOf(key);
     var m = at === -1 ? null : g.slice(at + key.length).match(/^(\d+(?:\.\d+)?)\//);
     return m ? m[1] : '';
   }
-  function partsGrade(rb, otherVal) {
-    var rp = rubricPoints(rb, curScores(rb)), bits = [];
-    var name = (rb.part || '').trim();
-    if (rp) bits.push((name ? name + ' ' : '') + fmtPts(rp.pts) + '/' + fmtPts(rb.points));
-    var o = rb.other && otherVal !== '' && isFinite(Number(otherVal)) ? Number(otherVal) : null;
+  function partName(rb) { return (rb.part || '').trim() || 'Rubric'; }
+  function typedNum(v) { return v !== '' && isFinite(Number(v)) ? Number(v) : null; }
+  // The grades typed on the marking page: `part` (a 1 to 5 grid's own grade,
+  // Jake, 2026-12-22) and `other`; read from the boxes, else the saved grade.
+  function typedParts(rb) {
+    var a = $('gpPart'), b = $('gpOther');
+    return { part: isScale5(rb) ? (a ? a.value.trim() : numFromGrade(partName(rb))) : '',
+      other: rb.other ? (b ? b.value.trim() : numFromGrade(rb.other.name)) : '' };
+  }
+  // The rubric's grade: typed on a 1 to 5 grid, else worked out (null till done).
+  function partValue(rb, typed) {
+    if (isScale5(rb)) return typedNum(typed.part);
+    var rp = rubricPoints(rb, curScores(rb));
+    return rp && rp.done ? rp.pts : null;
+  }
+  function partsTotal(rb, typed) {
+    var p = partValue(rb, typed), o = rb.other ? typedNum(typed.other) : null;
+    return p !== null && o !== null ? p + o : null;
+  }
+  function partsGrade(rb, typed) {
+    var rp = rubricPoints(rb, curScores(rb)), bits = [], name = (rb.part || '').trim();
+    var p = isScale5(rb) ? typedNum(typed.part) : rp && rp.pts;
+    if (isScale5(rb)) name = partName(rb);
+    if (p !== null) bits.push((name ? name + ' ' : '') + fmtPts(p) + '/' + fmtPts(rb.points));
+    var o = rb.other ? typedNum(typed.other) : null, tot = partsTotal(rb, typed);
     if (o !== null) bits.push(rb.other.name + ' ' + fmtPts(o) + '/' + fmtPts(rb.other.points));
-    if (rp && rp.done && o !== null) bits.push(fmtPts(rp.pts + o) + '/' + fmtPts(rb.points + rb.other.points));
+    if (tot !== null) bits.push(fmtPts(tot) + '/' + fmtPts(rb.points + rb.other.points));
     return bits.join(' · ');
   }
   function drawGradeParts() {
@@ -10999,7 +11020,7 @@
     box.hidden = !rb;
     box.innerHTML = '';
     if (!rb) return;
-    var rp = rubricPoints(rb, curScores(rb));
+    var typed = typedParts(rb), tot = null;
     function part(label, valueNode, of) {
       var g = el('span', 'gp');
       g.appendChild(el('span', null, label));
@@ -11008,29 +11029,37 @@
       box.appendChild(g);
       return g;
     }
-    part((rb.part || '').trim() || 'Rubric', el('b', null, rp ? fmtPts(rp.pts) : '—'), rb.points);
-    if (!rb.other) return;
-    var inp = el('input');
-    inp.inputMode = 'decimal'; inp.autocomplete = 'off'; inp.value = otherFromGrade(rb);
-    inp.setAttribute('aria-label', rb.other.name + ' grade, out of ' + fmtPts(rb.other.points));
-    part(rb.other.name, inp, rb.other.points);
-    var tot = el('b'), tg = part('Total', tot, rb.points + rb.other.points);
-    tg.classList.add('total');
-    function sum() {
-      var o = inp.value.trim();
-      tot.textContent = rp && rp.done && o !== '' && isFinite(Number(o)) ? fmtPts(rp.pts + Number(o)) : '—';
+    function gradeInput(id, name, value, of) {
+      var inp = el('input');
+      inp.id = id; inp.inputMode = 'decimal'; inp.autocomplete = 'off'; inp.value = value;
+      inp.setAttribute('aria-label', name + ' grade, out of ' + fmtPts(of));
+      inp.addEventListener('input', function () {
+        // The levels showing go with this grade, so they're saved with it.
+        var cur = curScores(rb);
+        if (cur) { if (!piece.rubric) piece.rubric = rb; piece.rubricScores = cur.slice(); }
+        piece.grade = partsGrade(rb, typedParts(rb));
+        $('markGrade').value = piece.grade;
+        sum();
+        showGradePrint();
+        queueSave();
+      });
+      part(name, inp, of);
     }
+    function sum() {
+      if (!tot) return;
+      var t = partsTotal(rb, typedParts(rb));
+      tot.textContent = t === null ? '—' : fmtPts(t);
+    }
+    if (isScale5(rb)) gradeInput('gpPart', partName(rb), typed.part, rb.points);
+    else {
+      var rp = rubricPoints(rb, curScores(rb));
+      part(partName(rb), el('b', null, rp ? fmtPts(rp.pts) : '—'), rb.points);
+    }
+    if (!rb.other) return;
+    gradeInput('gpOther', rb.other.name, typed.other, rb.other.points);
+    tot = el('b');
+    part('Total', tot, rb.points + rb.other.points).classList.add('total');
     sum();
-    inp.addEventListener('input', function () {
-      // The levels showing are part of this grade, so they're saved with it.
-      var cur = curScores(rb);
-      if (cur) { if (!piece.rubric) piece.rubric = rb; piece.rubricScores = cur.slice(); }
-      piece.grade = partsGrade(rb, inp.value.trim());
-      $('markGrade').value = piece.grade;
-      sum();
-      showGradePrint();
-      queueSave();
-    });
   }
   function renderRubric() {
     var box = $('rubricWrap');
@@ -11082,8 +11111,7 @@
           piece.rubricScores[i] = scores[i] === j && !nums ? -1 : j;
           // Scored in points: the grade follows the clicks.
           if (rb.points) {
-            var ov = $('gradeParts').querySelector('input');
-            piece.grade = partsGrade(rb, ov ? ov.value.trim() : otherFromGrade(rb));
+            piece.grade = partsGrade(rb, typedParts(rb));
             $('markGrade').value = piece.grade;
             showGradePrint();
           }
