@@ -10979,39 +10979,44 @@
     if (!reading && isScale5(rb) && !(s && s.some(function (x) { return x >= 0; }))) return rb.rows.map(function () { return 2; });
     return s;
   }
-  function numFromGrade(name) {
+  function numFromGrade(name, of) {
     var g = piece.grade || '', key = name + ' ';
     var at = g.indexOf(key);
-    var m = at === -1 ? null : g.slice(at + key.length).match(/^(\d+(?:\.\d+)?)\//);
-    return m ? m[1] : '';
+    var m = at === -1 ? null : g.slice(at + key.length).match(/^(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)/);
+    if (!m) return '';
+    // One saved out of something else (45/50) reads as its equal (90/100).
+    return !of || Number(m[2]) === of ? m[1] : fmtPts(Number(m[1]) / Number(m[2]) * of);
   }
+  // Beside a 1 to 5 grid both grades are typed out of 100, whatever each is
+  // worth: 50 and 50 points means each counts for half (Jake, 2026-12-22).
+  function typedOf(rb, pts) { return isScale5(rb) ? 100 : pts; }
   function partName(rb) { return (rb.part || '').trim() || 'Rubric'; }
   function typedNum(v) { return v !== '' && isFinite(Number(v)) ? Number(v) : null; }
   // The grades typed on the marking page: `part` (a 1 to 5 grid's own grade,
   // Jake, 2026-12-22) and `other`; read from the boxes, else the saved grade.
   function typedParts(rb) {
     var a = $('gpPart'), b = $('gpOther');
-    return { part: isScale5(rb) ? (a ? a.value.trim() : numFromGrade(partName(rb))) : '',
-      other: rb.other ? (b ? b.value.trim() : numFromGrade(rb.other.name)) : '' };
+    return { part: isScale5(rb) ? (a ? a.value.trim() : numFromGrade(partName(rb), 100)) : '',
+      other: rb.other ? (b ? b.value.trim() : numFromGrade(rb.other.name, typedOf(rb, rb.other.points))) : '' };
   }
   // The rubric's grade: typed on a 1 to 5 grid, else worked out (null till done).
   function partValue(rb, typed) {
-    if (isScale5(rb)) return typedNum(typed.part);
+    if (isScale5(rb)) { var t = typedNum(typed.part); return t === null ? null : t / 100 * rb.points; }
     var rp = rubricPoints(rb, curScores(rb));
     return rp && rp.done ? rp.pts : null;
   }
   function partsTotal(rb, typed) {
     var p = partValue(rb, typed), o = rb.other ? typedNum(typed.other) : null;
-    return p !== null && o !== null ? p + o : null;
+    return p !== null && o !== null ? p + o / typedOf(rb, rb.other.points) * rb.other.points : null;
   }
   function partsGrade(rb, typed) {
     var rp = rubricPoints(rb, curScores(rb)), bits = [], name = (rb.part || '').trim();
     var p = isScale5(rb) ? typedNum(typed.part) : rp && rp.pts;
     if (isScale5(rb)) name = partName(rb);
-    if (p !== null) bits.push((name ? name + ' ' : '') + fmtPts(p) + '/' + fmtPts(rb.points));
+    if (p !== null) bits.push((name ? name + ' ' : '') + fmtPts(p) + '/' + fmtPts(typedOf(rb, rb.points)));
     var o = rb.other ? typedNum(typed.other) : null, tot = partsTotal(rb, typed);
-    if (o !== null) bits.push(rb.other.name + ' ' + fmtPts(o) + '/' + fmtPts(rb.other.points));
-    if (tot !== null) bits.push(fmtPts(tot) + '/' + fmtPts(rb.points + rb.other.points));
+    if (o !== null) bits.push(rb.other.name + ' ' + fmtPts(o) + '/' + fmtPts(typedOf(rb, rb.other.points)));
+    if (tot !== null) bits.push((isScale5(rb) ? 'Total ' : '') + fmtPts(tot) + '/' + fmtPts(rb.points + rb.other.points));
     return bits.join(' · ');
   }
   function drawGradeParts() {
@@ -11050,13 +11055,13 @@
       var t = partsTotal(rb, typedParts(rb));
       tot.textContent = t === null ? '—' : fmtPts(t);
     }
-    if (isScale5(rb)) gradeInput('gpPart', partName(rb), typed.part, rb.points);
+    if (isScale5(rb)) gradeInput('gpPart', partName(rb), typed.part, 100);
     else {
       var rp = rubricPoints(rb, curScores(rb));
       part(partName(rb), el('b', null, rp ? fmtPts(rp.pts) : '—'), rb.points);
     }
     if (!rb.other) return;
-    gradeInput('gpOther', rb.other.name, typed.other, rb.other.points);
+    gradeInput('gpOther', rb.other.name, typed.other, typedOf(rb, rb.other.points));
     tot = el('b');
     part('Total', tot, rb.points + rb.other.points).classList.add('total');
     sum();
