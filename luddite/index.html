@@ -290,7 +290,9 @@
   .rtable td.cell.on { background: var(--pen-wash); color: var(--ink); box-shadow: inset 0 0 0 2px var(--pen); }
   /* A 1 to 5 grid: narrow number columns, so the skill gets the room. */
   .rtable.nums td.skill { width: auto; }
-  .rtable.nums th.num, .rtable.nums td.cell { width: 52px; text-align: center; vertical-align: middle; }
+  .rtable.nums th.num, .rtable.nums td.cell { width: 84px; padding: 7px 4px; text-align: center; vertical-align: middle; }
+  .rtable.nums th.num { vertical-align: top; }
+  .rtable.nums th.num span { display: block; font-weight: 400; font-size: 12px; line-height: 1.2; color: var(--muted); }
   body.reading .rtable td.cell { cursor: default; }
   body.reading .rtable td.cell:hover:not(.on) { background: none; }
   .rubricpick { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -5644,14 +5646,14 @@
   function rubricGrid(rb, scores) {
     var nums = isScale5(rb), t = el('table', 'rtable' + (nums ? ' nums' : '')), thead = el('thead'), hr = el('tr');
     hr.appendChild(el('th', null, 'Skill'));
-    rb.levels.forEach(function (l) { hr.appendChild(el('th', nums ? 'num' : null, l)); });
+    rb.levels.forEach(function (l) { hr.appendChild(nums ? scaleHead(l) : el('th', null, l)); });
     if (rb.weighted) hr.appendChild(el('th', 'w', '% of grade'));
     thead.appendChild(hr); t.appendChild(thead);
     var tb = el('tbody');
     rb.rows.forEach(function (row, i) {
       var tr = el('tr');
       tr.appendChild(el('td', 'skill', row.skill));
-      rb.levels.forEach(function (l, j) { var td = el('td', 'cell' + (scores && scores[i] === j ? ' on' : ''), row.cells[j] || (nums ? l : '')); td.title = l; tr.appendChild(td); });
+      rb.levels.forEach(function (l, j) { var td = el('td', 'cell' + (scores && scores[i] === j ? ' on' : ''), row.cells[j] || (nums ? String(j + 1) : '')); td.title = l; tr.appendChild(td); });
       if (rb.weighted) tr.appendChild(el('td', 'w', (row.weight || 0) + '%'));
       tb.appendChild(tr);
     });
@@ -8068,8 +8070,15 @@
     };
   }
   // A paper's grade rides in its bubble once it has one ("Graded · 92"; Jake, 2026-10-29).
-  function withGrade(label, grade) {
+  // Two grades and their total show as the total alone, "87", like any other
+  // grade (Jake, 2026-12-22); while only one is in, it's "Comic 90".
+  function shortGrade(grade) {
     grade = String(grade || '').trim();
+    var tot = grade.match(/ · (?:Total )?(\d+(?:\.\d+)?)\/\d+(?:\.\d+)?$/), one = grade.match(/^([^\d·]+ \d+(?:\.\d+)?)\/\d+(?:\.\d+)?$/);
+    return tot ? tot[1] : one ? one[1] : grade;
+  }
+  function withGrade(label, grade) {
+    grade = shortGrade(grade);
     return grade ? label + ' · ' + (grade.length > 12 ? grade.slice(0, 11) + '…' : grade) : label;
   }
   var STATUS = { progress: ['In progress', 'gray'], grade: ['Grade!', 'pink'], graded: ['Graded', 'yellow'], shared: ['Grading shared', 'green'], none: ['Nothing handed in', 'gray'] };
@@ -10973,7 +10982,16 @@
   // A grid whose levels are 1 to 5 starts every paper at 3 for each skill
   // (Jake, 2026-12-22). Only on the marking page: nothing is saved, and the
   // paper isn't graded, until a level is clicked or the other grade is typed.
-  function isScale5(rb) { return !!rb && !!rb.levels && rb.levels.join() === '1,2,3,4,5'; }
+  // A level's name can say more after its number: "5 Outstanding".
+  function isScale5(rb) {
+    return !!rb && !!rb.levels && rb.levels.length === 5 && rb.levels.every(function (l, j) { return new RegExp('^' + (j + 1) + '(\\s|$)').test(l); });
+  }
+  // A 1 to 5 grid's column heading: the number, with its words small under it.
+  function scaleHead(l) {
+    var th = el('th', 'num', l.slice(0, 1)), words = l.slice(1).trim();
+    if (words) th.appendChild(el('span', null, words));
+    return th;
+  }
   function curScores(rb) {
     var s = piece.rubricScores && piece.rubricScores.length === rb.rows.length ? piece.rubricScores : null;
     if (!reading && isScale5(rb) && !(s && s.some(function (x) { return x >= 0; }))) return rb.rows.map(function () { return 2; });
@@ -11099,7 +11117,7 @@
     box.appendChild(head);
     var t = el('table', 'rtable' + (nums ? ' nums' : '')), thead = el('thead'), hr = el('tr');
     hr.appendChild(el('th', null, 'Skill'));
-    rb.levels.forEach(function (l) { hr.appendChild(el('th', nums ? 'num' : null, l)); });
+    rb.levels.forEach(function (l) { hr.appendChild(nums ? scaleHead(l) : el('th', null, l)); });
     if (rb.weighted) hr.appendChild(el('th', 'w', '% of grade'));
     thead.appendChild(hr); t.appendChild(thead);
     var tb = el('tbody');
@@ -11107,7 +11125,7 @@
       var tr = el('tr');
       tr.appendChild(el('td', 'skill', row.skill));
       rb.levels.forEach(function (l, j) {
-        var td = el('td', 'cell' + (scores[i] === j ? ' on' : ''), row.cells[j] || (nums ? l : ''));
+        var td = el('td', 'cell' + (scores[i] === j ? ' on' : ''), row.cells[j] || (nums ? String(j + 1) : ''));
         td.title = l;
         if (!reading) td.addEventListener('click', function () {
           if (!piece.rubric) piece.rubric = rb;
