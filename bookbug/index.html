@@ -1319,6 +1319,47 @@
     .split-list { position: static; max-height: none; overflow: visible; }
     .entry-menu.view-menu [data-view="split"] { display: none; }
   }
+  /* Reference and Rendition View: a text (left) and its translation
+     (right), each on its own page, line level with line. The bar's grid has
+     fixed arrow slots, so Previous and Next never move as titles change. */
+  #poemList.pair-view { display: block; }
+  .workspace.pair-mode #entrySearchRow, .workspace.pair-mode #addPoemTopRow, .workspace.pair-mode #poemListFoot { display: none !important; }
+  .pair-bar { display: grid; grid-template-columns: 34px minmax(0, 1fr) 34px; align-items: center; gap: 10px; height: 40px; margin-bottom: 12px; border-bottom: 3px solid var(--ink); padding-bottom: 6px; }
+  .pair-step {
+    appearance: none; width: 34px; height: 30px; padding: 0; border: 1px solid var(--line-strong); border-radius: 999px;
+    background: var(--surface); color: var(--ink-soft); cursor: pointer; font: inherit; font-size: 18px; line-height: 1;
+  }
+  .pair-step:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  .pair-step:disabled { opacity: 0.35; cursor: default; }
+  .pair-now { display: flex; align-items: baseline; justify-content: center; gap: 10px; min-width: 0; font-size: 14px; }
+  .pair-now b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pair-now span { flex: 0 0 auto; color: var(--ink-soft); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .pair-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+  .pair-col { display: flex; flex-direction: column; min-width: 0; }
+  .pair-label { margin: 0 0 6px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-soft); }
+  .pair-col > .poem-card { flex: 1 0 auto; margin: 0; }
+  .pair-col > .poem-card > .poem-handle { display: none; }
+  .pair-empty { flex: 1 0 auto; min-height: 220px; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--line-strong); border-radius: 10px; }
+  /* The line across from the one the cursor is in. */
+  .poem-text > .is-mate { background: var(--accent-soft); }
+  @media (max-width: 860px) { .pair-cols { grid-template-columns: minmax(0, 1fr); } }
+  @media (min-width: 861px) {
+    /* Two pages side by side: narrower margins leave the lines the room. */
+    .pair-col .poem-card .poem-text { padding-left: 0.3in; padding-right: 0.3in; }
+    .pair-col .poem-card .poem-title-row { padding-left: calc(0.3in - 1px); padding-right: 0; }
+  }
+  /* What a text is, beside its title; a click opens the two together. */
+  .trans-tag {
+    appearance: none; flex: 0 0 auto; font: inherit; font-size: 11.5px; font-weight: 600; line-height: 1; white-space: nowrap;
+    padding: 4px 8px; border-radius: 999px; cursor: pointer; color: var(--ink-soft); background: var(--surface); border: 1px solid var(--line-strong);
+  }
+  .trans-tag.is-reference { color: var(--surface); background: var(--ink-soft); border-color: var(--ink-soft); }
+  .trans-tag:hover { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+  .poem-compact-row .trans-tag { margin-left: auto; }
+  /* A phone's row hasn't room for the title, this, a series tag and an unset tier too. */
+  @media (max-width: 700px) { .poem-compact-row .trans-tag ~ .tier-pill.is-empty, .poem-compact-row .trans-tag ~ .series-tag { display: none; } }
+  .poem-compact-row .trans-tag ~ .series-tag, .poem-compact-row .trans-tag ~ .tier-pill,
+  .poem-compact-row .trans-tag ~ .genre-pill, .poem-compact-row .trans-tag ~ .subs-tag, .poem-compact-row .trans-tag ~ .dots-btn { margin-left: 0; }
   /* The list is narrow here: section bars drop their move arrows and
      label (order is changed in Title View) so the title has the room. */
   .split-list .section-move-btn, .split-list .section-row-label, .split-list .poem-grip { display: none; }
@@ -3747,6 +3788,7 @@
               <button type="button" role="menuitemradio" data-view="titles" title="One row per item; click a title to open it"><svg width="14" height="12" viewBox="0 0 14 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M1 2h1M1 6h1M1 10h1M5 2h8M5 6h8M5 10h8"/></svg><span class="vs-label">Title View</span></button>
               <button type="button" role="menuitemradio" data-view="entries" title="Every entry open in full"><svg width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 1h10v12H1z"/><path d="M3.5 4.5h5M3.5 7h5M3.5 9.5h3"/></svg><span class="vs-label">Entry View</span></button>
                 <button type="button" role="menuitemradio" data-view="split" title="The list on the left; click titles to open them beside it"><svg width="14" height="12" viewBox="0 0 14 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="0.75" y="0.75" width="12.5" height="10.5" rx="1.5"/><path d="M5 1v10"/><path d="M2.5 4h1M2.5 6.5h1" stroke-linecap="round"/></svg><span class="vs-label">Poem and List View</span></button>
+                <button type="button" role="menuitemradio" data-view="pair" title="A Reference on the left and its Rendition on the right, line by line" hidden><svg width="14" height="12" viewBox="0 0 14 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M.75.75h5v10.5h-5zM8.25.75h5v10.5h-5z"/><path d="M2.5 4h1.5M2.5 6.5h1.5M10 4h1.5M10 6.5h1.5"/></svg><span class="vs-label">Reference and Rendition View</span></button>
                 <div class="menu-sep"></div>
                 <button type="button" role="menuitemradio" data-view="open" title="Just the poems open now, with every other title and section out of the way until you pick another view"><svg width="14" height="12" viewBox="0 0 14 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 11l1-3 7-7 2 2-7 7z"/><path d="M8 2l2 2"/></svg><span class="vs-label">Edit open poems</span></button>
                 <div class="menu-sep"></div>
@@ -4276,6 +4318,16 @@
   <button type="button" role="menuitem" data-action="prose" title="Set this poem as paragraphs that wrap like prose, instead of breaking it into lines. A paragraph is indented only where you type a Tab.">Prose poem</button>
   <button type="button" role="menuitem" data-action="mirror" title="Show this one back to front, as in a mirror, while you write it and in the preview. What you export stays the right way round.">Mirror writing</button>
   <button type="button" role="menuitem" data-action="series" title="One poem in numbered parts (I., II., …), each part starting on a new page">Make a series</button>
+  <div class="menu-sub-wrap" data-sub="trans">
+    <button type="button" role="menuitem" class="menu-sub-btn" aria-haspopup="menu" aria-expanded="false">Translation</button>
+    <div class="entry-menu entry-sub" role="menu" hidden>
+      <button type="button" role="menuitem" data-trans="pair">Work side by side</button>
+      <button type="button" role="menuitem" data-trans="reference" title="The text being translated">Mark as Reference</button>
+      <button type="button" role="menuitem" data-trans="rendition" title="A translation of another text in this book">Mark as Rendition of…</button>
+      <button type="button" role="menuitem" data-trans="add">Add a Rendition</button>
+      <button type="button" role="menuitem" data-trans="unmark"></button>
+    </div>
+  </div>
   <div class="menu-sep" data-sub-sep></div>
   <!-- Move › and Copy › open submenus beside the menu (see openEntrySub).
        A section has no Move or Copy submenu, only the plain Duplicate. -->
@@ -10770,6 +10822,12 @@
   // every other view is book order. Section titles are skipped.
   function viewOrder() {
     var entries = state.poems.filter(function (p) { return !isSection(p); });
+    // Side by side: each Reference, then its Renditions.
+    if (pairView) {
+      var seq = [];
+      transPairs().forEach(function (pr) { [pr.ref, pr.ren].forEach(function (p) { if (p && seq.indexOf(p) < 0) seq.push(p); }); });
+      return seq;
+    }
     if (!tiersView) return entries.filter(function (p) { return !entrySearchQuery() || entryMatchesSearch(p); });
     var out = [];
     poemTiers.tiers.forEach(function (t) {
@@ -10797,7 +10855,8 @@
     if (!writingCard || !next) return;
     var ed = writingCard.querySelector('.poem-text');
     var typing = !!ed && document.activeElement === ed;
-    if (splitView) {
+    if (pairView) pairId = next.id;
+    else if (splitView) {
       delete splitOpenIds[writingPoemId];
       splitOpenIds[next.id] = true;
     } else if (writingCard.classList.contains('poem-compact-expanded')) {
@@ -11697,13 +11756,17 @@
     var data = target.data, toHybrid = bookFormOf(data) === 'hybrid';
     data.poems = data.poems || [];
     data.images = data.images || {};
+    var newIds = {};
+    poems.forEach(function (poem) { newIds[poem.id] = makeId(); });
     poems.forEach(function (poem) {
       var copy = JSON.parse(JSON.stringify(poem));
       delete copy.sample; delete copy.sampleTitle;
       // Into a hybrid book, a piece keeps being what its own book made it;
       // into any other, it becomes that book's kind of entry.
       if (toHybrid) copy.genre = genreHere(poem); else delete copy.genre;
-      if (keep) copy.id = makeId();
+      if (keep) copy.id = newIds[poem.id];
+      // A Rendition copied along with its Reference goes with the copy.
+      if (keep && newIds[copy.renders]) copy.renders = newIds[copy.renders];
       copy.lines = (copy.lines || []).map(function (line) {
         var m = IMAGE_LINE_RE.exec(line);
         var img = m && state.images && state.images['img' + m[1]];
@@ -12111,6 +12174,19 @@
     entryMenu.querySelector('[data-action="focus"]').hidden = !poem || isSection(poem) || writerMQ.matches;
     entryMenu.querySelector('[data-action="snapshots"]').hidden = !poem || isSection(poem);
     entryMenu.querySelector('[data-action="subs"]').hidden = !poem || isSection(poem);
+    entryMenu.querySelector('[data-sub="trans"]').hidden = !isEntry;
+    if (isEntry) {
+      var role = transRole(poem);
+      entryMenu.querySelector('[data-trans="pair"]').hidden = !role || pairView;
+      entryMenu.querySelector('[data-trans="reference"]').hidden = !!role;
+      var ofBtn = entryMenu.querySelector('[data-trans="rendition"]');
+      ofBtn.hidden = role === 'reference' || !referenceChoices(poem).length;
+      ofBtn.textContent = role ? 'Change its Reference…' : 'Mark as Rendition of…';
+      entryMenu.querySelector('[data-trans="add"]').hidden = role !== 'reference';
+      var unBtn = entryMenu.querySelector('[data-trans="unmark"]');
+      unBtn.hidden = !role;
+      unBtn.textContent = role === 'reference' ? 'Not a Reference' : 'Not a Rendition';
+    }
     var mirrorBtn = entryMenu.querySelector('[data-action="mirror"]');
     mirrorBtn.hidden = !poem || isSection(poem);
     mirrorBtn.textContent = poem && poem.mirror ? 'Stop mirror writing' : 'Mirror writing';
@@ -13091,6 +13167,13 @@
       sendEntry(from, send.dataset.send);
       return;
     }
+    var trans = e.target.closest('button[data-trans]');
+    if (trans) {
+      var marked = state.poems[entryMenuIndex];
+      closeEntryMenu();
+      transAction(marked, trans.dataset.trans);
+      return;
+    }
     var item = e.target.closest('button[data-action]');
     if (!item) return;
     var idx = entryMenuIndex;
@@ -13115,6 +13198,241 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeEntryMenu(); });
   window.addEventListener('scroll', closeEntryMenu, true);
   window.addEventListener('resize', closeEntryMenu);
+
+  // ---- Reference and Rendition: a text and its translation ----
+  // `poem.trans` is 'reference' (the text being translated) or 'rendition'
+  // (a translation), and a rendition's `renders` is its reference's id. Both
+  // are ordinary entries of the book, so they save, sync, archive and print
+  // like any other. A Reference can have several Renditions. Unmarking,
+  // archiving or deleting a Reference leaves its Renditions' `renders`
+  // alone, so putting it back pairs them again.
+  function transRole(p) { return p && !isSection(p) && (p.trans === 'reference' || p.trans === 'rendition') ? p.trans : ''; }
+  function referenceOf(p) {
+    return state.poems.filter(function (x) { return x.id === p.renders && transRole(x) === 'reference'; })[0] || null;
+  }
+  // What a text could be a Rendition of: anything here but itself and other Renditions.
+  function referenceChoices(p) {
+    return state.poems.filter(function (x) { return !isSection(x) && x.id !== p.id && transRole(x) !== 'rendition'; });
+  }
+  // Every pair in book order: each Reference with each of its Renditions
+  // (or none yet), and a Rendition whose Reference isn't in the book.
+  function transPairs() {
+    var out = [];
+    state.poems.forEach(function (p) {
+      var role = transRole(p);
+      if (role === 'reference') {
+        var mine = state.poems.filter(function (x) { return transRole(x) === 'rendition' && x.renders === p.id; });
+        if (!mine.length) out.push({ ref: p, ren: null });
+        mine.forEach(function (x) { out.push({ ref: p, ren: x }); });
+      } else if (role === 'rendition' && !referenceOf(p)) out.push({ ref: null, ren: p });
+    });
+    return out;
+  }
+  function makeTransTag(poem) {
+    var role = transRole(poem);
+    if (!role || pairView) return null;
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'trans-tag is-' + role;
+    b.textContent = Cap(role);
+    b.title = 'Open the Reference and Rendition side by side';
+    b.addEventListener('click', function (e) { e.stopPropagation(); enterPairView(poem.id); });
+    return b;
+  }
+  function transChanged() {
+    state.isExample = false;
+    persist();
+    renderAll();
+  }
+  function addRendition(ref) {
+    var at = state.poems.indexOf(ref), n = { id: makeId(), title: '', lines: [''], trans: 'rendition', renders: ref.id };
+    // After the Renditions it already has.
+    while (state.poems[at + 1] && transRole(state.poems[at + 1]) === 'rendition' && state.poems[at + 1].renders === ref.id) at++;
+    ['genre', 'prose'].forEach(function (k) { if (ref[k]) n[k] = ref[k]; });
+    state.poems.splice(at + 1, 0, n);
+    pairId = n.id;
+    transChanged();
+    if (!pairView) enterPairView(n.id);
+    var t = poemList.querySelector('.poem-card[data-poem-id="' + n.id + '"] textarea.poem-title');
+    if (t && !writerMQ.matches) t.focus();
+  }
+  function transAction(poem, act) {
+    if (!poem || isSection(poem)) return;
+    if (act === 'pair') enterPairView(poem.id);
+    else if (act === 'add') addRendition(poem);
+    else if (act === 'rendition') chooseReference(poem);
+    else if (act === 'reference') {
+      poem.trans = 'reference';
+      delete poem.renders;
+      transChanged();
+      showToast('“' + entryLabel(poem) + '” is a Reference.', 'Add a Rendition', function () {
+        var p = state.poems.filter(function (x) { return x.id === poem.id; })[0];
+        if (p) addRendition(p);
+      });
+    } else if (act === 'unmark') {
+      delete poem.trans;
+      delete poem.renders;
+      transChanged();
+    }
+  }
+  function chooseReference(poem) {
+    var d = makeDialog('move-box', 'Choose its Reference', '<p style="margin-top:0;"></p><div class="move-list"></div><div class="modal-actions"><button class="btn" type="button">Cancel</button></div>');
+    d.box.querySelector('p').textContent = '“' + entryLabel(poem) + '” is a Rendition of:';
+    referenceChoices(poem).forEach(function (r) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chapbook-row move-row';
+      b.innerHTML = '<span class="chapbook-title"></span><span class="chapbook-meta"></span>';
+      b.querySelector('.chapbook-title').textContent = entryLabel(r);
+      if (transRole(r)) b.querySelector('.chapbook-meta').textContent = 'Reference';
+      b.addEventListener('click', function () {
+        d.close();
+        // Looked up again: a sync can have replaced the book meanwhile.
+        var ref = state.poems.filter(function (x) { return x.id === r.id; })[0];
+        var p = state.poems.filter(function (x) { return x.id === poem.id; })[0];
+        if (!ref || !p) return;
+        ref.trans = 'reference';
+        delete ref.renders;
+        p.trans = 'rendition';
+        p.renders = ref.id;
+        transChanged();
+        enterPairView(p.id);
+      });
+      d.box.querySelector('.move-list').appendChild(b);
+    });
+    d.box.querySelector('.modal-actions .btn').addEventListener('click', d.close);
+  }
+
+  // Reference and Rendition View: one pair at a time. pairId is either of
+  // the two entries on show.
+  var pairView = false, pairId = null, pairEditors = null, pairWidth = 0;
+  function pairIndex(pairs) {
+    for (var i = 0; i < pairs.length; i++) if (pairs[i].ren && pairs[i].ren.id === pairId) return i;
+    for (i = 0; i < pairs.length; i++) if (pairs[i].ref && pairs[i].ref.id === pairId) return i;
+    return 0;
+  }
+  function enterPairView(id) {
+    if (!transPairs().length) return;
+    if (writingCard) exitWriting();
+    openOnlyIds = null;
+    splitView = false;
+    pairView = true;
+    pairId = id || pairId;
+    selectCompactRow(null);
+    if (stageMode) closeStage();
+    applySplitLayout();
+    renderPoems();
+    var top = document.getElementById('poemsPanel').getBoundingClientRect().top;
+    if (top < 0) window.scrollBy({ top: top - 8, behavior: 'instant' });
+  }
+  function leavePairView() {
+    if (!pairView) return;
+    pairView = false;
+    pairEditors = null;
+    applySplitLayout();
+  }
+  function renderPairView(pairs) {
+    var at = pairIndex(pairs), pair = pairs[at], plan = planBooklet(state);
+    pairId = (pair.ren || pair.ref).id;
+    var bar = document.createElement('div');
+    bar.className = 'pair-bar';
+    function step(delta, glyph, label) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pair-step';
+      b.textContent = glyph;
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      b.disabled = !pairs[at + delta];
+      b.addEventListener('click', function () {
+        var now = transPairs(), to = now[pairIndex(now) + delta];
+        if (!to) return;
+        pairId = (to.ren || to.ref).id;
+        renderPoems();
+        var again = poemList.querySelectorAll('.pair-step')[delta < 0 ? 0 : 1];
+        if (again && !again.disabled) again.focus({ preventScroll: true });
+      });
+      return b;
+    }
+    var now = document.createElement('div');
+    now.className = 'pair-now';
+    now.innerHTML = '<b></b><span></span>';
+    now.querySelector('b').textContent = entryLabel(pair.ref || pair.ren);
+    now.querySelector('span').textContent = (at + 1) + ' of ' + pairs.length;
+    bar.appendChild(step(-1, '‹', 'Previous Reference'));
+    bar.appendChild(now);
+    bar.appendChild(step(1, '›', 'Next Reference'));
+    var cols = document.createElement('div');
+    cols.className = 'pair-cols';
+    function col(label, poem, addLabel, add) {
+      var c = document.createElement('section');
+      c.className = 'pair-col';
+      c.setAttribute('aria-label', label);
+      var h = document.createElement('h3');
+      h.className = 'pair-label';
+      h.textContent = label;
+      c.appendChild(h);
+      if (poem) {
+        var i = state.poems.indexOf(poem);
+        c.appendChild(makeCard(poem, i, plan, ''));
+      } else {
+        var e = document.createElement('div'), b = document.createElement('button');
+        e.className = 'pair-empty';
+        b.type = 'button';
+        b.className = 'btn';
+        b.textContent = addLabel;
+        b.addEventListener('click', add);
+        e.appendChild(b);
+        c.appendChild(e);
+      }
+      cols.appendChild(c);
+      return c;
+    }
+    var left = col('Reference', pair.ref, 'Choose its Reference…', function () { chooseReference(pair.ren); });
+    var right = col('Rendition', pair.ren, '+ Add a Rendition', function () { addRendition(pair.ref); });
+    poemList.appendChild(bar);
+    poemList.appendChild(cols);
+    poemsCount.textContent = '';
+    pairEditors = pair.ref && pair.ren ? [left.querySelector('.poem-text'), right.querySelector('.poem-text')] : null;
+    if (!pairEditors) return;
+    // Titles and lines are leveled after the cards' own fitting has run.
+    cols.addEventListener('input', levelPair);
+    pairWidth = 0;
+    if (window.ResizeObserver) new ResizeObserver(function () {
+      // Only a change of width re-wraps lines; heights change by leveling.
+      if (cols.isConnected && cols.offsetWidth !== pairWidth) levelPair();
+    }).observe(cols);
+    setTimeout(levelPair, 0);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(levelPair);
+  }
+  // Line n of the Rendition level with line n of the Reference: where one
+  // of the two wraps, the other is made as tall. Heights live only on the
+  // editor's elements, never in the text.
+  function levelPair() {
+    if (!pairView || !pairEditors || !pairEditors[0].isConnected) return;
+    pairWidth = pairEditors[0].closest('.pair-cols').offsetWidth;
+    var rows = pairEditors.map(function (ed) { return Array.prototype.slice.call(ed.children); });
+    var tops = pairEditors.map(function (ed) { return ed.closest('.poem-card').querySelector('.poem-title-row'); });
+    var side = !writerMQ.matches && pairEditors[0].getBoundingClientRect().left !== pairEditors[1].getBoundingClientRect().left;
+    rows[0].concat(rows[1], tops).forEach(function (el) { el.style.minHeight = ''; });
+    // Stacked (a narrow window), there's nothing to be level with.
+    if (!side) return;
+    var both = [tops];
+    for (var i = 0; i < Math.min(rows[0].length, rows[1].length); i++) both.push([rows[0][i], rows[1][i]]);
+    var sizes = both.map(function (two) { return two.map(function (el) { return el.getBoundingClientRect().height; }); });
+    both.forEach(function (two, k) {
+      var d = sizes[k][0] - sizes[k][1];
+      if (Math.abs(d) > 0.5) two[d > 0 ? 1 : 0].style.minHeight = Math.max(sizes[k][0], sizes[k][1]) + 'px';
+    });
+  }
+  document.addEventListener('selectionchange', function () {
+    if (!pairView || !pairEditors) return;
+    var from = pairEditors[0].contains(document.activeElement) ? 0 : pairEditors[1].contains(document.activeElement) ? 1 : -1;
+    var line = from < 0 ? -1 : caretLineIndex(pairEditors[from]);
+    pairEditors.forEach(function (ed, k) {
+      Array.prototype.forEach.call(ed.children, function (r, i) { r.classList.toggle('is-mate', from >= 0 && k !== from && i === line); });
+    });
+  });
 
   // Mirror writing, one entry at a time: `poem.mirror` (synced with the
   // book, so every device shows it the same), shown by the CSS above.
@@ -13545,6 +13863,8 @@
       updateStats();
     });
     titleRow.appendChild(titleInput);
+    var transTagEl = makeTransTag(poem);
+    if (transTagEl) titleRow.appendChild(transTagEl);
     var seriesTagEl = isSeriesOn(poem) ? makeSeriesTag(poem) : null;
     if (seriesTagEl) titleRow.appendChild(seriesTagEl);
     if (tiersShown()) titleRow.appendChild(makeTierPill(poem));
@@ -13901,7 +14221,7 @@
       var corner = document.createElement('div');
       corner.className = 'poem-card-corner';
       corner.appendChild(makeFocusBtn(expandedCard, poem.id));
-      expandedCard.querySelectorAll('.poem-title-row > .series-tag, .poem-title-row > .tier-pill, .poem-title-row > .dots-btn').forEach(function (el) { corner.appendChild(el); });
+      expandedCard.querySelectorAll('.poem-title-row > .trans-tag, .poem-title-row > .series-tag, .poem-title-row > .tier-pill, .poem-title-row > .dots-btn').forEach(function (el) { corner.appendChild(el); });
       expandedCard.appendChild(corner);
     }
     // One click on an open entry's title closes it; a double-click edits
@@ -13992,6 +14312,8 @@
     row.addEventListener('click', function (e) {
       if (!e.target.closest('button')) toggleOpen();
     });
+    var transTag = makeTransTag(poem);
+    if (transTag) row.appendChild(transTag);
     if (isSeriesOn(poem)) row.appendChild(makeSeriesTag(poem));
     var subTag = makeSubsTag(poem);
     if (subTag) row.appendChild(subTag);
@@ -14132,10 +14454,12 @@
   var splitView = false;
   var splitOpenIds = {};
   function applySplitLayout() {
-    document.getElementById('bookWorkspace').classList.toggle('split-mode', splitView);
-    toolsToggleBtn.hidden = splitView;
+    document.getElementById('bookWorkspace').classList.toggle('split-mode', splitView || pairView);
+    document.getElementById('bookWorkspace').classList.toggle('pair-mode', pairView);
+    toolsToggleBtn.hidden = splitView || pairView;
   }
   function enterSplitView(ids) {
+    leavePairView();
     openOnlyIds = null;
     sectionsOnly = false;
     tiersView = false;
@@ -14164,6 +14488,7 @@
   }
   function currentEntriesView() {
     if (openOnlyIds) return 'open';
+    if (pairView) return 'pair';
     if (splitView) return 'split';
     if (tiersView) return 'tiers';
     return sectionsOnly ? 'sections' : (poemsViewMode === 'compact' ? 'titles' : 'entries');
@@ -14171,6 +14496,7 @@
   function updateEntriesViewSeg(hasSections) {
     var tierBtn = entriesViewSeg.querySelector('[data-view="tiers"]');
     tierBtn.hidden = !tiersShown();
+    entriesViewSeg.querySelector('[data-view="pair"]').hidden = !state.poems.some(transRole);
     // Tier View is the poet's remembered choice (tierViewPref), shown
     // wherever it applies: a poetry collection, with tiers switched on.
     tiersView = tierViewPref.on && tiersShown();
@@ -14199,6 +14525,10 @@
     var b = e.target.closest('button[data-view]');
     if (!b || b.disabled) return;
     setViewMenu(false);
+    if (b.dataset.view === 'pair') {
+      if (!pairView) enterPairView();
+      return;
+    }
     if (b.dataset.view === 'split') {
       if (!splitView) enterSplitView([]);
       return;
@@ -14206,6 +14536,7 @@
     if (b.dataset.view === 'open') {
       if (openOnlyIds) return;
       openOnlyIds = openEntryIds();
+      leavePairView();
       if (splitView) { splitView = false; applySplitLayout(); }
       selectCompactRow(null);
       renderPoems();
@@ -14214,10 +14545,11 @@
       previewShow(function (it) { return it.type === 'poem' && shown[(state.poems[it.index] || {}).id]; });
       return;
     }
-    if (openOnlyIds || splitView) {
+    if (openOnlyIds || splitView || pairView) {
       // Leaving Edit open poems or Poem and List View: back to the view
       // it was opened from, or to the one picked.
       openOnlyIds = null;
+      leavePairView();
       if (splitView) { splitView = false; applySplitLayout(); }
       if (b.dataset.view === currentEntriesView()) { renderPoems(); return; }
     }
@@ -14785,7 +15117,12 @@
   // otherwise open in place in Title View (or whatever view is showing it).
   function revealEntry(id) {
     if (entrySearchInput && entrySearchInput.value) { entrySearchInput.value = ''; }
-    if (splitView) splitOpenIds[id] = true;
+    if (pairView) {
+      if (transRole(state.poems.filter(function (p) { return p.id === id; })[0])) pairId = id;
+      else leavePairView();
+    }
+    if (pairView) openOnlyIds = null;
+    else if (splitView) splitOpenIds[id] = true;
     else {
       openOnlyIds = null;
       if (sectionsOnly || tiersView) { sectionsOnly = false; tiersView = false; }
@@ -15475,6 +15812,18 @@
     poemList.classList.toggle('titles-view', poemsViewMode === 'compact' && !sectionsOnly);
     poemList.classList.toggle('tiers-view', tiersView);
     poemList.classList.toggle('split-view', splitView);
+    // Nothing marked (another book, or the last mark taken off): back to
+    // the view it was opened from.
+    var pairs = pairView ? transPairs() : [];
+    if (pairView && !pairs.length) { leavePairView(); updateEntriesViewSeg(hasSections); }
+    poemList.classList.toggle('pair-view', pairView);
+    if (pairView) {
+      poemList.classList.remove('titles-view');
+      renderPairView(pairs);
+      updateArchiveButton();
+      if (writingPoemId && !(writingCard && poemList.contains(writingCard))) exitWriting();
+      return;
+    }
     if (splitView) {
       renderSplitView();
       updateArchiveButton();
